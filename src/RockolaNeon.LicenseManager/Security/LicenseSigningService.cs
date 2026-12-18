@@ -26,14 +26,25 @@ public sealed class LicenseSigningService
     {
         Directory.CreateDirectory(_keyDirectory);
 
-        if (File.Exists(_privateKeyPath) && File.Exists(_publicKeyPath))
+        var hasPrivate = File.Exists(_privateKeyPath);
+        var hasPublic = File.Exists(_publicKeyPath);
+
+        if (hasPrivate != hasPublic)
+            throw new InvalidOperationException(
+                "El par de claves está incompleto. No se generará otra clave automáticamente porque invalidaría las licencias emitidas. Restaure el respaldo de claves.");
+
+        if (hasPrivate)
+        {
+            ValidateExistingKeyPair();
             return;
+        }
 
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var privateBytes = ecdsa.ExportPkcs8PrivateKey();
+        byte[]? protectedBytes = null;
         try
         {
-            var protectedBytes = ProtectedData.Protect(
+            protectedBytes = ProtectedData.Protect(
                 privateBytes,
                 optionalEntropy: null,
                 scope: DataProtectionScope.CurrentUser);
@@ -44,6 +55,52 @@ public sealed class LicenseSigningService
         finally
         {
             CryptographicOperations.ZeroMemory(privateBytes);
+            if (protectedBytes is not null)
+                CryptographicOperations.ZeroMemory(protectedBytes);
+        }
+    }
+
+    private void ValidateExistingKeyPair()
+    {
+        var protectedBytes = File.ReadAllBytes(_privateKeyPath);
+        byte[]? privateBytes = null;
+        try
+        {
+            privateBytes = ProtectedData.Unprotect(
+                protectedBytes,
+                optionalEntropy: null,
+                scope: DataProtectionScope.CurrentUser);
+
+            using var privateKey = ECDsa.Create();
+            privateKey.ImportPkcs8PrivateKey(privateBytes, out _);
+
+            using var publicKey = ECDsa.Create();
+            publicKey.ImportFromPem(File.ReadAllText(_publicKeyPath, Encoding.UTF8));
+
+            var privatePublicBytes = privateKey.ExportSubjectPublicKeyInfo();
+            var storedPublicBytes = publicKey.ExportSubjectPublicKeyInfo();
+            try
+            {
+                if (!CryptographicOperations.FixedTimeEquals(privatePublicBytes, storedPublicBytes))
+                    throw new CryptographicException("La clave pública no corresponde a la clave privada protegida.");
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(privatePublicBytes);
+                CryptographicOperations.ZeroMemory(storedPublicBytes);
+            }
+        }
+        catch (CryptographicException ex)
+        {
+            throw new InvalidOperationException(
+                "No se pudo validar el par de claves de firma. Se detuvo el inicio para proteger las licencias ya emitidas.",
+                ex);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(protectedBytes);
+            if (privateBytes is not null)
+                CryptographicOperations.ZeroMemory(privateBytes);
         }
     }
 
@@ -90,6 +147,10 @@ public sealed class LicenseSigningService
             return false;
         }
         catch (FormatException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
         {
             return false;
         }
