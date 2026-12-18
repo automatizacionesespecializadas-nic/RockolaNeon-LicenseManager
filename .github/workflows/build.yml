@@ -1,6 +1,7 @@
 name: Build License Manager
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
   pull_request:
@@ -20,6 +21,9 @@ jobs:
 
       - name: Restore
         run: dotnet restore RockolaNeon-LicenseManager.sln
+
+      - name: Audit vulnerable dependencies
+        run: dotnet list src/RockolaNeon.LicenseManager/RockolaNeon.LicenseManager.csproj package --vulnerable --include-transitive
 
       - name: Build
         run: dotnet build RockolaNeon-LicenseManager.sln --configuration Release --no-restore
