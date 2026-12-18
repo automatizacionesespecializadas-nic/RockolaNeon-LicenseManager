@@ -1,0 +1,30 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Local databases and backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.bak
+
+# Secrets and local signing material
+*.pfx
+*.p12
+*.pem
+*.key
+*.private
+*.dpapi
+secrets/
+keys/
+.local/
+
+# IDE / OS
+.idea/
+.DS_Store
+Thumbs.db
