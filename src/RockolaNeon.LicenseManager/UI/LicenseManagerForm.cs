@@ -72,7 +72,7 @@ public sealed class LicenseManagerForm : Form
         AddTab(tabs, "Clientes", "Clientes", "Registro y edición de clientes. Los registros financieros se conservan en el historial.", AddCustomer, EditCustomer);
         AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. Puede desactivar equipos sin borrar su historial.", AddDevice, ToggleDeviceActive);
         AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente y asígnelo a un cliente.", ImportRequest, RegisterActivationRequest);
-        AddTab(tabs, "Licencias", "Licencias", "Emita, renueve o revoque licencias. La clave privada nunca se exporta.", IssueLicense, RenewLicense, RevokeLicense, ExportPublicKey);
+        AddTab(tabs, "Licencias", "Licencias", "Emita, renueve o revoque licencias. La clave privada nunca se exporta.", IssueLicense, RenewLicense, RevokeLicense, ExportLicense, ExportPublicKey);
         AddTab(tabs, "Pagos", "Pagos", "Registro de mensualidades y otros pagos recibidos.", AddPayment);
         AddTab(tabs, "Reposiciones", "Reposiciones", "Reemplace un equipo dañado. La licencia anterior quedará marcada como reemplazada.", ReplaceDevice);
 
@@ -173,6 +173,7 @@ public sealed class LicenseManagerForm : Form
         nameof(IssueLicense) => "Emitir licencia",
         nameof(RenewLicense) => "Renovar renta",
         nameof(RevokeLicense) => "Revocar licencia",
+        nameof(ExportLicense) => "Exportar licencia JSON",
         nameof(ExportPublicKey) => "Exportar clave pública",
         nameof(AddPayment) => "+ Registrar pago",
         nameof(ReplaceDevice) => "Registrar reposición",
@@ -335,6 +336,26 @@ public sealed class LicenseManagerForm : Form
         if (values is null) return;
         _management.RevokeLicense(selectedId.Value, values["reason"]);
         RefreshGrid("Licencias");
+    }
+
+
+    private void ExportLicense(DataGridView grid)
+    {
+        var selectedId = SelectedId(grid);
+        if (selectedId is null)
+            throw new InvalidOperationException("Seleccione una licencia activa para exportar.");
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Guardar archivo de activación",
+            Filter = "Licencia RockolaNeon (*.json)|*.json",
+            FileName = $"rockolaneon-license-{selectedId.Value}.json"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        File.WriteAllText(dialog.FileName, _management.GetLicenseExportJson(selectedId.Value));
+        MessageBox.Show(this,
+            "Archivo de licencia generado. Envíelo al cliente por WhatsApp o por el medio acordado.",
+            "Licencia exportada", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void ExportPublicKey(DataGridView _)
