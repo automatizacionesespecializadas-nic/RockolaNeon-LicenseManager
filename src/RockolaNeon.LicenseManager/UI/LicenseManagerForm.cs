@@ -1,24 +1,36 @@
+using System.Globalization;
 using RockolaNeon.LicenseManager.Data;
+using RockolaNeon.LicenseManager.Models;
+using RockolaNeon.LicenseManager.Services;
 
 namespace RockolaNeon.LicenseManager.UI;
 
 public sealed class LicenseManagerForm : Form
 {
     private readonly LicenseDatabase _database;
+    private readonly LicenseManagementService _management;
+    private readonly LicenseQueryService _queries;
+    private readonly Dictionary<string, DataGridView> _grids = new(StringComparer.OrdinalIgnoreCase);
 
-    public LicenseManagerForm(LicenseDatabase database)
+    public LicenseManagerForm(
+        LicenseDatabase database,
+        LicenseManagementService management,
+        LicenseQueryService queries)
     {
         _database = database;
+        _management = management;
+        _queries = queries;
 
         Text = "RockolaNeon License Manager";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1080, 680);
-        Size = new Size(1240, 800);
+        Size = new Size(1320, 820);
         BackColor = Color.FromArgb(13, 13, 17);
         ForeColor = Color.Gainsboro;
-        Font = new Font("Segoe UI", 10F);
+        Font = new Font("Segoe UI", 9.5F);
 
         BuildInterface();
+        RefreshAll();
     }
 
     private void BuildInterface()
@@ -42,12 +54,11 @@ public sealed class LicenseManagerForm : Form
 
         var subtitle = new Label
         {
-            Text = "Administración de clientes, equipos, licencias y renovaciones",
+            Text = "Administración local de clientes, equipos, licencias, rentas, pagos y reposiciones",
             Dock = DockStyle.Top,
             Height = 24,
             ForeColor = Color.Silver
         };
-
         header.Controls.Add(subtitle);
         header.Controls.Add(title);
 
@@ -55,15 +66,15 @@ public sealed class LicenseManagerForm : Form
         {
             Dock = DockStyle.Fill,
             Padding = new Point(18, 8),
-            Font = new Font("Segoe UI", 10F)
+            Font = new Font("Segoe UI", 9.5F)
         };
 
-        AddTab(tabs, "Clientes", "Registro y datos de clientes.");
-        AddTab(tabs, "Equipos", "Equipos registrados y huellas de hardware.");
-        AddTab(tabs, "Solicitudes", "Solicitudes de activación recibidas desde el cliente.");
-        AddTab(tabs, "Licencias", "Emisión, vigencia, estado y renovación de licencias.");
-        AddTab(tabs, "Pagos", "Control de mensualidades y pagos.");
-        AddTab(tabs, "Reposiciones", "Historial de reemplazo de equipos y licencias.");
+        AddTab(tabs, "Clientes", "Clientes", "Registro de clientes y sus datos de contacto.", AddCustomer);
+        AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. La huella se almacena como identificador, no como serial físico.", AddDevice);
+        AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente.", ImportRequest);
+        AddTab(tabs, "Licencias", "Licencias", "Emita licencias RENTAL o PERMANENT, renueve rentas y exporte la clave pública.", IssueLicense, RenewLicense, ExportPublicKey);
+        AddTab(tabs, "Pagos", "Pagos", "Registro de mensualidades y otros pagos recibidos.", AddPayment);
+        AddTab(tabs, "Reposiciones", "Reposiciones", "Reemplace un equipo dañado. La licencia anterior quedará marcada como reemplazada.", ReplaceDevice);
 
         var footer = new Label
         {
@@ -80,52 +91,289 @@ public sealed class LicenseManagerForm : Form
         Controls.Add(header);
     }
 
-    private static void AddTab(TabControl tabs, string name, string description)
+    private void AddTab(
+        TabControl tabs,
+        string name,
+        string querySection,
+        string description,
+        params Action<DataGridView>[] actions)
     {
         var page = new TabPage(name)
         {
             BackColor = Color.FromArgb(16, 16, 21),
             ForeColor = Color.Gainsboro,
-            Padding = new Padding(18)
+            Padding = new Padding(12)
         };
 
-        var label = new Label
+        var toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
             Height = 48,
+            WrapContents = false,
+            BackColor = Color.FromArgb(16, 16, 21),
+            Padding = new Padding(0, 4, 0, 4)
+        };
+
+        foreach (var action in actions)
+        {
+            var button = new Button
+            {
+                Text = ActionLabel(action.Method.Name),
+                AutoSize = true,
+                Height = 34,
+                Margin = new Padding(0, 0, 8, 0),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(31, 31, 40),
+                ForeColor = Color.FromArgb(0, 220, 190),
+                Padding = new Padding(10, 0, 10, 0)
+            };
+            button.FlatAppearance.BorderColor = Color.FromArgb(0, 105, 98);
+            button.Click += (_, _) => Execute(() => action(_grids[querySection]));
+            toolbar.Controls.Add(button);
+        }
+
+        var descriptionLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 32,
             Text = description,
             ForeColor = Color.Silver,
-            Font = new Font("Segoe UI", 11F)
+            Padding = new Padding(2, 6, 0, 0)
         };
 
-        var grid = new DataGridView
+        var grid = CreateGrid();
+        _grids[querySection] = grid;
+
+        var refresh = new Button
         {
-            Dock = DockStyle.Fill,
-            BackgroundColor = Color.FromArgb(20, 20, 26),
-            BorderStyle = BorderStyle.None,
-            GridColor = Color.FromArgb(48, 48, 58),
-            EnableHeadersVisualStyles = false,
-            ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
-            {
-                BackColor = Color.FromArgb(30, 30, 39),
-                ForeColor = Color.FromArgb(0, 220, 190),
-                Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold)
-            },
-            DefaultCellStyle = new DataGridViewCellStyle
-            {
-                BackColor = Color.FromArgb(20, 20, 26),
-                ForeColor = Color.Gainsboro,
-                SelectionBackColor = Color.FromArgb(0, 95, 88),
-                SelectionForeColor = Color.White
-            },
-            RowHeadersVisible = false,
-            AllowUserToAddRows = false,
-            ReadOnly = true,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
+            Text = "Actualizar",
+            Dock = DockStyle.Bottom,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(26, 26, 34),
+            ForeColor = Color.Gainsboro
         };
+        refresh.Click += (_, _) => Execute(() => RefreshGrid(querySection));
 
         page.Controls.Add(grid);
-        page.Controls.Add(label);
+        page.Controls.Add(refresh);
+        page.Controls.Add(descriptionLabel);
+        page.Controls.Add(toolbar);
         tabs.TabPages.Add(page);
+    }
+
+    private static string ActionLabel(string methodName) => methodName switch
+    {
+        nameof(AddCustomer) => "+ Cliente",
+        nameof(AddDevice) => "+ Equipo",
+        nameof(ImportRequest) => "Importar solicitud",
+        nameof(IssueLicense) => "Emitir licencia",
+        nameof(RenewLicense) => "Renovar renta",
+        nameof(ExportPublicKey) => "Exportar clave pública",
+        nameof(AddPayment) => "+ Registrar pago",
+        nameof(ReplaceDevice) => "Registrar reposición",
+        _ => methodName
+    };
+
+    private static DataGridView CreateGrid() => new()
+    {
+        Dock = DockStyle.Fill,
+        BackgroundColor = Color.FromArgb(20, 20, 26),
+        BorderStyle = BorderStyle.None,
+        GridColor = Color.FromArgb(48, 48, 58),
+        EnableHeadersVisualStyles = false,
+        ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = Color.FromArgb(30, 30, 39),
+            ForeColor = Color.FromArgb(0, 220, 190),
+            Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold)
+        },
+        DefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = Color.FromArgb(20, 20, 26),
+            ForeColor = Color.Gainsboro,
+            SelectionBackColor = Color.FromArgb(0, 95, 88),
+            SelectionForeColor = Color.White
+        },
+        AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = Color.FromArgb(24, 24, 31),
+            ForeColor = Color.Gainsboro
+        },
+        RowHeadersVisible = false,
+        AllowUserToAddRows = false,
+        ReadOnly = true,
+        MultiSelect = false,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
+    };
+
+    private void AddCustomer(DataGridView _)
+    {
+        var values = DataEntryDialog.Show(this, "Nuevo cliente",
+            new("name", "Nombre del cliente"),
+            new("phone", "Teléfono / WhatsApp"),
+            new("email", "Correo electrónico"),
+            new("notes", "Notas", "", true));
+        if (values is null) return;
+        _management.AddCustomer(values["name"], values["phone"], values["email"], values["notes"]);
+        RefreshGrid("Clientes");
+    }
+
+    private void AddDevice(DataGridView _)
+    {
+        var values = DataEntryDialog.Show(this, "Registrar equipo",
+            new("customerId", "ID del cliente (ver pestaña Clientes)"),
+            new("fingerprint", "Huella de hardware SHA-256"),
+            new("name", "Nombre / referencia del equipo"));
+        if (values is null) return;
+        _management.AddDevice(ParseLong(values["customerId"], "ID del cliente"),
+            values["fingerprint"], values["name"]);
+        RefreshGrid("Equipos");
+    }
+
+    private void ImportRequest(DataGridView _)
+    {
+        var values = DataEntryDialog.Show(this, "Importar solicitud de activación",
+            new("json", "Contenido JSON de la solicitud", "", true));
+        if (values is null) return;
+        _management.ImportActivationRequest(values["json"]);
+        RefreshGrid("Solicitudes");
+    }
+
+    private void IssueLicense(DataGridView _)
+    {
+        var values = DataEntryDialog.Show(this, "Emitir licencia",
+            new("customerId", "ID del cliente"),
+            new("deviceId", "ID del equipo"),
+            new("type", "Modalidad: RENTAL o PERMANENT", "RENTAL"),
+            new("start", "Fecha de inicio (AAAA-MM-DD)", DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")),
+            new("months", "Meses (solo RENTAL)", "1"));
+        if (values is null) return;
+
+        var type = values["type"].Trim().Equals("PERMANENT", StringComparison.OrdinalIgnoreCase)
+            ? LicenseType.Permanent : LicenseType.Rental;
+        var start = ParseDate(values["start"], "Fecha de inicio");
+        var months = type == LicenseType.Rental ? ParseInt(values["months"], "Meses") : 1;
+        _management.IssueLicense(ParseLong(values["customerId"], "ID del cliente"),
+            ParseLong(values["deviceId"], "ID del equipo"), type, start, months);
+        RefreshGrid("Licencias");
+    }
+
+    private void RenewLicense(DataGridView grid)
+    {
+        var selectedId = SelectedId(grid);
+        if (selectedId is null)
+            throw new InvalidOperationException("Seleccione una licencia en la tabla.");
+
+        var values = DataEntryDialog.Show(this, "Renovar licencia",
+            new("months", "Meses adicionales", "1"),
+            new("restart", "Nueva fecha de inicio si ya venció (AAAA-MM-DD; dejar vacío si es anticipada)"));
+        if (values is null) return;
+
+        DateOnly? restart = string.IsNullOrWhiteSpace(values["restart"])
+            ? null : ParseDate(values["restart"], "Nueva fecha de inicio");
+        _management.RenewLicense(selectedId.Value, ParseInt(values["months"], "Meses"), restart);
+        RefreshGrid("Licencias");
+    }
+
+    private void ExportPublicKey(DataGridView _)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Exportar clave pública de verificación",
+            Filter = "PEM (*.pem)|*.pem|Todos los archivos (*.*)|*.*",
+            FileName = "rockolaneon-license-public-key.pem"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        File.WriteAllText(dialog.FileName, _management.ExportPublicKeyPem());
+        MessageBox.Show(this, "Clave pública exportada. Esta clave sí puede integrarse en el cliente.",
+            "Exportación completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void AddPayment(DataGridView _)
+    {
+        var values = DataEntryDialog.Show(this, "Registrar pago",
+            new("customerId", "ID del cliente"),
+            new("licenseId", "ID de licencia (opcional)"),
+            new("amount", "Monto"),
+            new("currency", "Moneda (NIO, USD, etc.)", "NIO"),
+            new("date", "Fecha de pago (AAAA-MM-DD)", DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")),
+            new("method", "Método de pago"),
+            new("reference", "Referencia"),
+            new("notes", "Notas"));
+        if (values is null) return;
+        long? licenseId = string.IsNullOrWhiteSpace(values["licenseId"])
+            ? null : ParseLong(values["licenseId"], "ID de licencia");
+        _management.AddPayment(ParseLong(values["customerId"], "ID del cliente"),
+            licenseId, ParseDecimal(values["amount"], "Monto"), values["currency"],
+            ParseDate(values["date"], "Fecha de pago"), values["method"], values["reference"], values["notes"]);
+        RefreshGrid("Pagos");
+    }
+
+    private void ReplaceDevice(DataGridView grid)
+    {
+        var selectedId = SelectedId(grid);
+        if (selectedId is null)
+            throw new InvalidOperationException("Seleccione una licencia en la tabla de licencias para iniciar la reposición.");
+        var values = DataEntryDialog.Show(this, "Reposición de equipo",
+            new("fingerprint", "Huella SHA-256 del nuevo equipo"),
+            new("name", "Nombre / referencia del nuevo equipo"),
+            new("reason", "Motivo de la reposición", "Daño o falla del equipo", true),
+            new("warranty", "¿Reposición de garantía? (SI / NO)", "NO"));
+        if (values is null) return;
+        var warranty = values["warranty"].Equals("SI", StringComparison.OrdinalIgnoreCase)
+            || values["warranty"].Equals("S", StringComparison.OrdinalIgnoreCase);
+        _management.ReplaceDevice(selectedId.Value, values["fingerprint"],
+            values["name"], values["reason"], warranty);
+        RefreshGrid("Reposiciones");
+        RefreshGrid("Equipos");
+        RefreshGrid("Licencias");
+    }
+
+    private void RefreshAll()
+    {
+        foreach (var section in _grids.Keys.ToArray())
+            RefreshGrid(section);
+    }
+
+    private void RefreshGrid(string section)
+    {
+        if (_grids.TryGetValue(section, out var grid))
+            grid.DataSource = _queries.GetTable(section);
+    }
+
+    private static long? SelectedId(DataGridView grid)
+    {
+        if (grid.SelectedRows.Count == 0 || !grid.Columns.Contains("Id"))
+            return null;
+        return Convert.ToInt64(grid.SelectedRows[0].Cells["Id"].Value, CultureInfo.InvariantCulture);
+    }
+
+    private static long ParseLong(string value, string label)
+        => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : throw new FormatException($"{label}: introduzca un número entero válido.");
+
+    private static int ParseInt(string value, string label)
+        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : throw new FormatException($"{label}: introduzca un número entero válido.");
+
+    private static decimal ParseDecimal(string value, string label)
+        => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : throw new FormatException($"{label}: use formato 1000.00.");
+
+    private static DateOnly ParseDate(string value, string label)
+        => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var parsed)
+            ? parsed : throw new FormatException($"{label}: use el formato AAAA-MM-DD.");
+
+    private void Execute(Action action)
+    {
+        try { action(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "No se pudo completar la operación",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 }
