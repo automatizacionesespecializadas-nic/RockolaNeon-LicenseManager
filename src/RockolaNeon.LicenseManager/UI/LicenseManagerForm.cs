@@ -267,7 +267,7 @@ public sealed class LicenseManagerForm : Form
     private void ImportRequest(DataGridView _)
     {
         var values = DataEntryDialog.Show(this, "Importar solicitud de activación",
-            new("json", "Contenido JSON de la solicitud", "", true));
+            new DataEntryField("json", "Contenido JSON de la solicitud", "", true));
         if (values is null) return;
         _management.ImportActivationRequest(values["json"]);
         RefreshGrid("Solicitudes");
@@ -332,7 +332,7 @@ public sealed class LicenseManagerForm : Form
         if (selectedId is null)
             throw new InvalidOperationException("Seleccione una licencia.");
         var values = DataEntryDialog.Show(this, "Revocar licencia",
-            new("reason", "Motivo de revocación", "", true));
+            new DataEntryField("reason", "Motivo de revocación", "", true));
         if (values is null) return;
         _management.RevokeLicense(selectedId.Value, values["reason"]);
         RefreshGrid("Licencias");
