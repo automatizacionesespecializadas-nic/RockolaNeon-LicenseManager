@@ -274,7 +274,6 @@ public sealed class LicenseManagementService
                 (CustomerId, LicenseId, AmountMinor, Currency, PaidOn, Method, Reference, Notes)
             VALUES
                 ($customer, $license, $amount, $currency, $paid, $method, $reference, $notes);
-            SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$customer", customerId);
         command.Parameters.AddWithValue("$license", licenseId is null ? DBNull.Value : licenseId.Value);
