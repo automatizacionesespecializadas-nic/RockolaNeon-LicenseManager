@@ -1,6 +1,8 @@
 namespace RockolaNeon.LicenseManager.UI;
 
-public sealed record DataEntryOption(string Value, string Text);\n\npublic sealed record DataEntryField(string Key, string Label, string DefaultValue = "", bool Multiline = false, IReadOnlyList<DataEntryOption>? Options = null);
+public sealed record DataEntryOption(string Value, string Text);
+
+public sealed record DataEntryField(string Key, string Label, string DefaultValue = "", bool Multiline = false, IReadOnlyList<DataEntryOption>? Options = null);
 
 public sealed class DataEntryDialog : Form
 {
