@@ -436,6 +436,32 @@ public sealed class LicenseManagementService
         return replacementLicenseId;
     }
 
+
+    public string GetLicenseExportJson(long licenseId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT SignedPayload, Signature, Status
+            FROM Licenses WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", licenseId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            throw new InvalidOperationException("No se encontró la licencia.");
+        if ((LicenseStatus)reader.GetInt32(2) != LicenseStatus.Active)
+            throw new InvalidOperationException("Solo se pueden exportar licencias activas.");
+
+        var payloadJson = reader.GetString(0);
+        var signature = reader.GetString(1);
+        using var payloadDocument = JsonDocument.Parse(payloadJson);
+        return JsonSerializer.Serialize(new
+        {
+            payload = payloadDocument.RootElement,
+            signature
+        }, new JsonSerializerOptions { WriteIndented = true });
+    }
+
     public string ExportPublicKeyPem() => _signer.ExportPublicKeyPem();
 
     public static bool VerifyLicense(string payload, string signature, string publicKeyPem)
