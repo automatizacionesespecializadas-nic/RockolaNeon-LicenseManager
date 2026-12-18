@@ -69,10 +69,10 @@ public sealed class LicenseManagerForm : Form
             Font = new Font("Segoe UI", 9.5F)
         };
 
-        AddTab(tabs, "Clientes", "Clientes", "Registro de clientes y sus datos de contacto.", AddCustomer);
-        AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. La huella se almacena como identificador, no como serial físico.", AddDevice);
+        AddTab(tabs, "Clientes", "Clientes", "Registro y edición de clientes. Los registros financieros se conservan en el historial.", AddCustomer, EditCustomer);
+        AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. Puede desactivar equipos sin borrar su historial.", AddDevice, ToggleDeviceActive);
         AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente y asígnelo a un cliente.", ImportRequest, RegisterActivationRequest);
-        AddTab(tabs, "Licencias", "Licencias", "Emita licencias RENTAL o PERMANENT, renueve rentas y exporte la clave pública.", IssueLicense, RenewLicense, ExportPublicKey);
+        AddTab(tabs, "Licencias", "Licencias", "Emita, renueve o revoque licencias. La clave privada nunca se exporta.", IssueLicense, RenewLicense, RevokeLicense, ExportPublicKey);
         AddTab(tabs, "Pagos", "Pagos", "Registro de mensualidades y otros pagos recibidos.", AddPayment);
         AddTab(tabs, "Reposiciones", "Reposiciones", "Reemplace un equipo dañado. La licencia anterior quedará marcada como reemplazada.", ReplaceDevice);
 
@@ -165,11 +165,14 @@ public sealed class LicenseManagerForm : Form
     private static string ActionLabel(string methodName) => methodName switch
     {
         nameof(AddCustomer) => "+ Cliente",
+        nameof(EditCustomer) => "Editar cliente",
         nameof(AddDevice) => "+ Equipo",
+        nameof(ToggleDeviceActive) => "Activar / desactivar",
         nameof(ImportRequest) => "Importar solicitud",
         nameof(RegisterActivationRequest) => "Registrar equipo solicitado",
         nameof(IssueLicense) => "Emitir licencia",
         nameof(RenewLicense) => "Renovar renta",
+        nameof(RevokeLicense) => "Revocar licencia",
         nameof(ExportPublicKey) => "Exportar clave pública",
         nameof(AddPayment) => "+ Registrar pago",
         nameof(ReplaceDevice) => "Registrar reposición",
@@ -233,6 +236,33 @@ public sealed class LicenseManagerForm : Form
         RefreshGrid("Equipos");
     }
 
+
+    private void EditCustomer(DataGridView grid)
+    {
+        if (grid.SelectedRows.Count == 0)
+            throw new InvalidOperationException("Seleccione un cliente para editar.");
+        var row = grid.SelectedRows[0];
+        var values = DataEntryDialog.Show(this, "Editar cliente",
+            new("name", "Nombre del cliente", Convert.ToString(row.Cells["Cliente"].Value) ?? ""),
+            new("phone", "Teléfono / WhatsApp", Convert.ToString(row.Cells["Telefono"].Value) ?? ""),
+            new("email", "Correo electrónico", Convert.ToString(row.Cells["Correo"].Value) ?? ""),
+            new("notes", "Notas (dejar vacío para limpiar)", ""));
+        if (values is null) return;
+        _management.UpdateCustomer(SelectedId(grid)!.Value,
+            values["name"], values["phone"], values["email"], values["notes"]);
+        RefreshGrid("Clientes");
+    }
+
+    private void ToggleDeviceActive(DataGridView grid)
+    {
+        if (grid.SelectedRows.Count == 0)
+            throw new InvalidOperationException("Seleccione un equipo.");
+        var row = grid.SelectedRows[0];
+        var isActive = Convert.ToInt64(row.Cells["Activo"].Value, CultureInfo.InvariantCulture) == 1;
+        _management.SetDeviceActive(SelectedId(grid)!.Value, !isActive);
+        RefreshGrid("Equipos");
+    }
+
     private void ImportRequest(DataGridView _)
     {
         var values = DataEntryDialog.Show(this, "Importar solicitud de activación",
@@ -291,6 +321,19 @@ public sealed class LicenseManagerForm : Form
         DateOnly? restart = string.IsNullOrWhiteSpace(values["restart"])
             ? null : ParseDate(values["restart"], "Nueva fecha de inicio");
         _management.RenewLicense(selectedId.Value, ParseInt(values["months"], "Meses"), restart);
+        RefreshGrid("Licencias");
+    }
+
+
+    private void RevokeLicense(DataGridView grid)
+    {
+        var selectedId = SelectedId(grid);
+        if (selectedId is null)
+            throw new InvalidOperationException("Seleccione una licencia.");
+        var values = DataEntryDialog.Show(this, "Revocar licencia",
+            new("reason", "Motivo de revocación", "", true));
+        if (values is null) return;
+        _management.RevokeLicense(selectedId.Value, values["reason"]);
         RefreshGrid("Licencias");
     }
 
