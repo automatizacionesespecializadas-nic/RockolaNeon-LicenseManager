@@ -47,13 +47,16 @@ public sealed class DataEntryDialog : Form
                     Height = 30,
                     Width = 540,
                     DropDownStyle = ComboBoxStyle.DropDownList,
-                    DataSource = options.ToList(),
-                    DisplayMember = nameof(DataEntryOption.Text),
-                    ValueMember = nameof(DataEntryOption.Value)
+                    DisplayMember = nameof(DataEntryOption.Text)
                 };
-                if (!string.IsNullOrWhiteSpace(field.DefaultValue))
-                    combo.SelectedValue = field.DefaultValue;
-                if (combo.SelectedIndex < 0) combo.SelectedIndex = 0;
+                foreach (var option in options)
+                    combo.Items.Add(option);
+                if (combo.Items.Count > 0)
+                {
+                    var defaultIndex = options.ToList().FindIndex(option =>
+                        string.Equals(option.Value, field.DefaultValue, StringComparison.Ordinal));
+                    combo.SelectedIndex = defaultIndex >= 0 ? defaultIndex : 0;
+                }
                 input = combo;
             }
             else
@@ -122,7 +125,7 @@ public sealed class DataEntryDialog : Form
         return dialog._inputs.ToDictionary(
             pair => pair.Key,
             pair => pair.Value is ComboBox combo
-                ? Convert.ToString(combo.SelectedValue, System.Globalization.CultureInfo.InvariantCulture) ?? ""
+                ? (combo.SelectedItem as DataEntryOption)?.Value ?? ""
                 : pair.Value.Text.Trim(),
             StringComparer.OrdinalIgnoreCase);
     }
