@@ -60,6 +60,22 @@ public sealed class LicenseManagerForm : Form
             Height = 24,
             ForeColor = Color.Silver
         };
+        var resetDatabase = new Button
+        {
+            Text = "Vaciar base de datos",
+            Dock = DockStyle.Right,
+            Width = 190,
+            Height = 42,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(75, 28, 32),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        resetDatabase.FlatAppearance.BorderColor = Color.FromArgb(150, 55, 62);
+        resetDatabase.Click += (_, _) => Execute(ResetDatabase);
+
+        header.Controls.Add(resetDatabase);
         header.Controls.Add(subtitle);
         header.Controls.Add(title);
 
@@ -90,6 +106,31 @@ public sealed class LicenseManagerForm : Form
         Controls.Add(tabs);
         Controls.Add(footer);
         Controls.Add(header);
+    }
+
+    private void ResetDatabase()
+    {
+        var first = MessageBox.Show(this,
+            "Esta operación eliminará TODOS los clientes, equipos, solicitudes, licencias, pagos, reposiciones y registros de auditoría de License Manager.\n\n" +
+            "Antes se creará una copia de seguridad. Las claves de firma se conservarán.\n\n¿Desea continuar?",
+            "Confirmar vaciado de base de datos",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (first != DialogResult.Yes)
+            return;
+
+        var second = MessageBox.Show(this,
+            "CONFIRMACIÓN FINAL: la base operativa quedará vacía. Esta acción no se puede deshacer desde la aplicación.\n\n¿Vaciar ahora?",
+            "Última confirmación",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Stop, MessageBoxDefaultButton.Button2);
+        if (second != DialogResult.Yes)
+            return;
+
+        var backupPath = _database.ResetToEmptyWithBackup();
+        RefreshAll();
+        MessageBox.Show(this,
+            $"La base de datos quedó vacía.\n\nCopia de seguridad creada en:\n{backupPath}\n\nLas claves de firma se conservaron.",
+            "Base de datos reiniciada",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void AddTab(
