@@ -139,8 +139,10 @@ public sealed class LicenseManagementService
             ? LicenseRules.CalculateRentalEndDate(startDate, rentalMonths)
             : null;
 
-        return InsertSignedLicense(connection, transaction, customerId, device,
+        var licenseId = InsertSignedLicense(connection, transaction, customerId, device,
             type, startDate, endDate);
+        transaction.Commit();
+        return licenseId;
     }
 
     public long RenewLicense(long licenseId, int additionalMonths, DateOnly? restartDate = null)
