@@ -313,10 +313,8 @@ public sealed class LicenseManagerForm : Form
 
     private void ReplaceDevice(DataGridView grid)
     {
-        var selectedId = SelectedId(grid);
-        if (selectedId is null)
-            throw new InvalidOperationException("Seleccione una licencia en la tabla de licencias para iniciar la reposición.");
         var values = DataEntryDialog.Show(this, "Reposición de equipo",
+            new("licenseId", "ID de la licencia anterior (ver pestaña Licencias)"),
             new("fingerprint", "Huella SHA-256 del nuevo equipo"),
             new("name", "Nombre / referencia del nuevo equipo"),
             new("reason", "Motivo de la reposición", "Daño o falla del equipo", true),
@@ -324,7 +322,7 @@ public sealed class LicenseManagerForm : Form
         if (values is null) return;
         var warranty = values["warranty"].Equals("SI", StringComparison.OrdinalIgnoreCase)
             || values["warranty"].Equals("S", StringComparison.OrdinalIgnoreCase);
-        _management.ReplaceDevice(selectedId.Value, values["fingerprint"],
+        _management.ReplaceDevice(ParseLong(values["licenseId"], "ID de licencia"), values["fingerprint"],
             values["name"], values["reason"], warranty);
         RefreshGrid("Reposiciones");
         RefreshGrid("Equipos");
