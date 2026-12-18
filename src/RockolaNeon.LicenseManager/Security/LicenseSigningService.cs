@@ -119,7 +119,10 @@ public sealed class LicenseSigningService
             using var ecdsa = ECDsa.Create();
             ecdsa.ImportPkcs8PrivateKey(privateBytes, out _);
 
-            var canonicalPayload = JsonSerializer.Serialize(payload);
+            var canonicalPayload = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
             var data = Encoding.UTF8.GetBytes(canonicalPayload);
             var signature = ecdsa.SignData(data, HashAlgorithmName.SHA256);
             return (canonicalPayload, Convert.ToBase64String(signature));
