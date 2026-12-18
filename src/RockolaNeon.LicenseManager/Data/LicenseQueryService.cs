@@ -23,7 +23,7 @@ public sealed class LicenseQueryService
         {
             "Clientes" => """
                 SELECT Id, CustomerCode AS Codigo, Name AS Cliente, Phone AS Telefono,
-                       Email AS Correo, CreatedUtc AS Registrado
+                       Email AS Correo, Notes AS Notas, CreatedUtc AS Registrado
                 FROM Customers ORDER BY Name;
                 """,
             "Equipos" => """
