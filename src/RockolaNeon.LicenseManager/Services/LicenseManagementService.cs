@@ -55,8 +55,7 @@ public sealed class LicenseManagementService
 
     public long AddDevice(long customerId, string hardwareFingerprint, string? displayName)
     {
-        if (string.IsNullOrWhiteSpace(hardwareFingerprint))
-            throw new ArgumentException("La huella de hardware es obligatoria.", nameof(hardwareFingerprint));
+        ValidateFingerprint(hardwareFingerprint);
 
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
@@ -103,6 +102,7 @@ public sealed class LicenseManagementService
         var root = document.RootElement;
         var requestUid = RequiredString(root, "requestUid");
         var fingerprint = RequiredString(root, "hardwareFingerprint");
+        ValidateFingerprint(fingerprint);
         var deviceCode = OptionalString(root, "deviceCode") ?? "PENDING";
         var received = UtcNow();
 
@@ -122,6 +122,77 @@ public sealed class LicenseManagementService
         return (long)command.ExecuteScalar()!;
     }
 
+
+    public long RegisterActivationRequest(long requestId, long customerId, string? displayName)
+    {
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        string fingerprint;
+        using (var request = connection.CreateCommand())
+        {
+            request.Transaction = transaction;
+            request.CommandText = """
+                SELECT HardwareFingerprint, Status
+                FROM ActivationRequests WHERE Id = $id;
+                """;
+            request.Parameters.AddWithValue("$id", requestId);
+            using var reader = request.ExecuteReader();
+            if (!reader.Read())
+                throw new InvalidOperationException("No se encontró la solicitud de activación.");
+            fingerprint = reader.GetString(0);
+            if (!reader.GetString(1).Equals("Pending", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La solicitud ya fue procesada.");
+        }
+
+        ValidateFingerprint(fingerprint);
+        using (var customer = connection.CreateCommand())
+        {
+            customer.Transaction = transaction;
+            customer.CommandText = "SELECT COUNT(*) FROM Customers WHERE Id = $id;";
+            customer.Parameters.AddWithValue("$id", customerId);
+            if (Convert.ToInt64(customer.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+                throw new InvalidOperationException("El cliente seleccionado no existe.");
+        }
+
+        var next = NextDeviceNumber(connection, transaction);
+        long deviceId;
+        using (var insert = connection.CreateCommand())
+        {
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT INTO Devices
+                    (CustomerId, DeviceCode, HardwareFingerprint, DisplayName, FirstSeenUtc, IsActive)
+                VALUES
+                    ($customer, $code, $fingerprint, $name, $created, 1);
+                SELECT last_insert_rowid();
+                """;
+            insert.Parameters.AddWithValue("$customer", customerId);
+            insert.Parameters.AddWithValue("$code", $"DVR-{next:000000}");
+            insert.Parameters.AddWithValue("$fingerprint", fingerprint.ToUpperInvariant());
+            insert.Parameters.AddWithValue("$name", DbValue(displayName));
+            insert.Parameters.AddWithValue("$created", UtcNow());
+            deviceId = (long)insert.ExecuteScalar()!;
+        }
+
+        using (var update = connection.CreateCommand())
+        {
+            update.Transaction = transaction;
+            update.CommandText = """
+                UPDATE ActivationRequests
+                SET CustomerId = $customer, DeviceCode = $device, Status = 'Registered'
+                WHERE Id = $id;
+                """;
+            update.Parameters.AddWithValue("$customer", customerId);
+            update.Parameters.AddWithValue("$device", $"DVR-{next:000000}");
+            update.Parameters.AddWithValue("$id", requestId);
+            update.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return deviceId;
+    }
+
     public long IssueLicense(
         long customerId,
         long deviceId,
@@ -129,6 +200,9 @@ public sealed class LicenseManagementService
         DateOnly startDate,
         int rentalMonths = 1)
     {
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(nameof(type));
+
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         var device = ReadDevice(connection, transaction, deviceId);
@@ -220,6 +294,7 @@ public sealed class LicenseManagementService
     public long ReplaceDevice(long previousLicenseId, string newFingerprint,
         string? newDeviceName, string reason, bool warrantyReplacement)
     {
+        ValidateFingerprint(newFingerprint);
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("Debe indicar el motivo de la reposición.", nameof(reason));
 
@@ -399,6 +474,17 @@ public sealed class LicenseManagementService
         command.Parameters.AddWithValue(parameter, value);
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture)
             ?? throw new InvalidOperationException("No se encontró el cliente asociado.");
+    }
+
+
+    private static void ValidateFingerprint(string fingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(fingerprint))
+            throw new ArgumentException("La huella de hardware es obligatoria.", nameof(fingerprint));
+
+        var normalized = fingerprint.Trim();
+        if (normalized.Length != 64 || !normalized.All(Uri.IsHexDigit))
+            throw new ArgumentException("La huella debe ser un SHA-256 hexadecimal de 64 caracteres.", nameof(fingerprint));
     }
 
     private static string RequiredString(JsonElement root, string name)
