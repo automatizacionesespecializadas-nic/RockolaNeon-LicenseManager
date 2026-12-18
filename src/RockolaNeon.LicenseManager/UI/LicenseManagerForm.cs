@@ -71,7 +71,7 @@ public sealed class LicenseManagerForm : Form
 
         AddTab(tabs, "Clientes", "Clientes", "Registro de clientes y sus datos de contacto.", AddCustomer);
         AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. La huella se almacena como identificador, no como serial físico.", AddDevice);
-        AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente.", ImportRequest);
+        AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente y asígnelo a un cliente.", ImportRequest, RegisterActivationRequest);
         AddTab(tabs, "Licencias", "Licencias", "Emita licencias RENTAL o PERMANENT, renueve rentas y exporte la clave pública.", IssueLicense, RenewLicense, ExportPublicKey);
         AddTab(tabs, "Pagos", "Pagos", "Registro de mensualidades y otros pagos recibidos.", AddPayment);
         AddTab(tabs, "Reposiciones", "Reposiciones", "Reemplace un equipo dañado. La licencia anterior quedará marcada como reemplazada.", ReplaceDevice);
@@ -167,6 +167,7 @@ public sealed class LicenseManagerForm : Form
         nameof(AddCustomer) => "+ Cliente",
         nameof(AddDevice) => "+ Equipo",
         nameof(ImportRequest) => "Importar solicitud",
+        nameof(RegisterActivationRequest) => "Registrar equipo solicitado",
         nameof(IssueLicense) => "Emitir licencia",
         nameof(RenewLicense) => "Renovar renta",
         nameof(ExportPublicKey) => "Exportar clave pública",
@@ -239,6 +240,22 @@ public sealed class LicenseManagerForm : Form
         if (values is null) return;
         _management.ImportActivationRequest(values["json"]);
         RefreshGrid("Solicitudes");
+    }
+
+
+    private void RegisterActivationRequest(DataGridView _)
+    {
+        var values = DataEntryDialog.Show(this, "Registrar equipo desde solicitud",
+            new("requestId", "ID de la solicitud importada"),
+            new("customerId", "ID del cliente al que pertenece"),
+            new("name", "Nombre / referencia del equipo"));
+        if (values is null) return;
+        _management.RegisterActivationRequest(
+            ParseLong(values["requestId"], "ID de solicitud"),
+            ParseLong(values["customerId"], "ID de cliente"),
+            values["name"]);
+        RefreshGrid("Solicitudes");
+        RefreshGrid("Equipos");
     }
 
     private void IssueLicense(DataGridView _)
