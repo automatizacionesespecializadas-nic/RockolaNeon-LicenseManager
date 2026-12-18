@@ -45,8 +45,15 @@ public sealed class LicenseQueryService
                        c.Name AS NombreCliente, d.DeviceCode AS Equipo,
                        CASE l.Type WHEN 1 THEN 'RENTA' ELSE 'PERMANENTE' END AS Modalidad,
                        l.StartDate AS Inicio, l.EndDate AS Vence,
-                       CASE l.Status WHEN 1 THEN 'ACTIVA' WHEN 2 THEN 'VENCIDA'
-                            WHEN 3 THEN 'REVOCADA' ELSE 'REEMPLAZADA' END AS Estado,
+                       CASE
+                           WHEN l.Status = 1 AND l.Type = 1
+                                AND date('now','localtime') > date(l.EndDate, '+3 day') THEN 'VENCIDA'
+                           WHEN l.Status = 1 AND l.Type = 1
+                                AND date('now','localtime') > date(l.EndDate) THEN 'EN GRACIA'
+                           WHEN l.Status = 1 THEN 'ACTIVA'
+                           WHEN l.Status = 2 THEN 'VENCIDA'
+                           WHEN l.Status = 3 THEN 'REVOCADA'
+                           ELSE 'REEMPLAZADA' END AS Estado,
                        l.Signature AS Firma
                 FROM Licenses l
                 JOIN Customers c ON c.Id = l.CustomerId
