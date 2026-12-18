@@ -39,9 +39,9 @@ public sealed class LicenseManagerForm : Form
         var header = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 82,
+            Height = 100,
             BackColor = Color.FromArgb(20, 20, 27),
-            Padding = new Padding(24, 14, 24, 10)
+            Padding = new Padding(24, 8, 24, 8)
         };
 
         var topLine = new Panel
