@@ -246,7 +246,7 @@ public sealed class LicenseManagerForm : Form
             new("name", "Nombre del cliente", Convert.ToString(row.Cells["Cliente"].Value) ?? ""),
             new("phone", "Teléfono / WhatsApp", Convert.ToString(row.Cells["Telefono"].Value) ?? ""),
             new("email", "Correo electrónico", Convert.ToString(row.Cells["Correo"].Value) ?? ""),
-            new("notes", "Notas (dejar vacío para limpiar)", ""));
+            new("notes", "Notas", Convert.ToString(row.Cells["Notas"].Value) ?? ""));
         if (values is null) return;
         _management.UpdateCustomer(SelectedId(grid)!.Value,
             values["name"], values["phone"], values["email"], values["notes"]);
