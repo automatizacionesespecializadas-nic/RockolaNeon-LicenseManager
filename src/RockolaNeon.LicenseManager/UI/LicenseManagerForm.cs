@@ -11,6 +11,7 @@ public sealed class LicenseManagerForm : Form
     private readonly LicenseManagementService _management;
     private readonly LicenseQueryService _queries;
     private readonly Dictionary<string, DataGridView> _grids = new(StringComparer.OrdinalIgnoreCase);
+    private bool _gridDataErrorShown;
 
     public LicenseManagerForm(
         LicenseDatabase database,
@@ -142,6 +143,7 @@ public sealed class LicenseManagerForm : Form
         };
 
         var grid = CreateGrid();
+        grid.DataError += Grid_DataError;
         _grids[querySection] = grid;
 
         var refresh = new Button
@@ -420,6 +422,34 @@ public sealed class LicenseManagerForm : Form
         RefreshGrid("Reposiciones");
         RefreshGrid("Equipos");
         RefreshGrid("Licencias");
+    }
+
+    private void Grid_DataError(object? sender, DataGridViewDataErrorEventArgs e)
+    {
+        if (sender is not DataGridView grid)
+            return;
+
+        e.ThrowException = false;
+        if (_gridDataErrorShown)
+            return;
+
+        _gridDataErrorShown = true;
+        var columnName = e.ColumnIndex >= 0 && e.ColumnIndex < grid.Columns.Count
+            ? grid.Columns[e.ColumnIndex].Name : "(sin columna)";
+        var cellType = e.ColumnIndex >= 0 && e.ColumnIndex < grid.Columns.Count
+            ? grid.Columns[e.ColumnIndex].CellType.Name : "(desconocido)";
+        var value = e.RowIndex >= 0 && e.RowIndex < grid.Rows.Count
+            && e.ColumnIndex >= 0 && e.ColumnIndex < grid.Columns.Count
+            ? grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value : null;
+        var valueType = value?.GetType().FullName ?? "null";
+        var preview = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null";
+        if (preview.Length > 100) preview = preview[..100];
+
+        MessageBox.Show(this,
+            $"Diagnóstico de cuadrícula\\nPestaña: {grid.Parent?.Text ?? "(no disponible)"}\\n" +
+            $"Fila: {e.RowIndex}\\nColumna: {columnName}\\nTipo de celda: {cellType}\\n" +
+            $"Tipo del valor: {valueType}\\nValor: {preview}\\nError: {e.Exception?.Message}",
+            "Error de formato de datos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void RefreshAll()
