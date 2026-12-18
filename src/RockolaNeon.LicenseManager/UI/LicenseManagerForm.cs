@@ -69,7 +69,7 @@ public sealed class LicenseManagerForm : Form
             Font = new Font("Segoe UI", 9.5F)
         };
 
-        AddTab(tabs, "Clientes", "Clientes", "Registro y edición de clientes. Los registros financieros se conservan en el historial.", AddCustomer, EditCustomer);
+        AddTab(tabs, "Clientes", "Clientes", "Registro y edición de clientes. Seleccione un cliente y copie su código para usarlo en equipos, licencias y pagos.", AddCustomer, EditCustomer, CopyCustomerCode);
         AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. Puede desactivar equipos sin borrar su historial.", AddDevice, ToggleDeviceActive);
         AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente y asígnelo a un cliente.", ImportRequest, RegisterActivationRequest);
         AddTab(tabs, "Licencias", "Licencias", "Emita, renueve o revoque licencias. La clave privada nunca se exporta.", IssueLicense, RenewLicense, RevokeLicense, ExportLicense, ExportPublicKey);
@@ -166,6 +166,7 @@ public sealed class LicenseManagerForm : Form
     {
         nameof(AddCustomer) => "+ Cliente",
         nameof(EditCustomer) => "Editar cliente",
+        nameof(CopyCustomerCode) => "Copiar código del cliente",
         nameof(AddDevice) => "+ Equipo",
         nameof(ToggleDeviceActive) => "Activar / desactivar",
         nameof(ImportRequest) => "Importar solicitud",
@@ -223,6 +224,17 @@ public sealed class LicenseManagerForm : Form
         if (values is null) return;
         _management.AddCustomer(values["name"], values["phone"], values["email"], values["notes"]);
         RefreshGrid("Clientes");
+    }
+
+    private void CopyCustomerCode(DataGridView grid)
+    {
+        var customerId = SelectedId(grid);
+        if (customerId is null)
+            throw new InvalidOperationException("Seleccione un cliente para copiar su código.");
+
+        Clipboard.SetText(customerId.Value.ToString(CultureInfo.InvariantCulture));
+        MessageBox.Show(this, $"Código de cliente copiado: {customerId.Value}",
+            "Código copiado", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void AddDevice(DataGridView _)
