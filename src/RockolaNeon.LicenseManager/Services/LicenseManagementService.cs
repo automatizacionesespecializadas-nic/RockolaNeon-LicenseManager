@@ -52,6 +52,75 @@ public sealed class LicenseManagementService
         return ExecuteInsertAndGetId(connection, null, command);
     }
 
+
+    public void UpdateCustomer(long customerId, string name, string? phone, string? email, string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("El nombre del cliente es obligatorio.", nameof(name));
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Customers
+            SET Name = $name, Phone = $phone, Email = $email, Notes = $notes
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$phone", DbValue(phone));
+        command.Parameters.AddWithValue("$email", DbValue(email));
+        command.Parameters.AddWithValue("$notes", DbValue(notes));
+        command.Parameters.AddWithValue("$id", customerId);
+        if (command.ExecuteNonQuery() == 0)
+            throw new InvalidOperationException("No se encontró el cliente.");
+    }
+
+    public void SetDeviceActive(long deviceId, bool active)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Devices SET IsActive = $active WHERE Id = $id;";
+        command.Parameters.AddWithValue("$active", active ? 1 : 0);
+        command.Parameters.AddWithValue("$id", deviceId);
+        if (command.ExecuteNonQuery() == 0)
+            throw new InvalidOperationException("No se encontró el equipo.");
+    }
+
+    public void RevokeLicense(long licenseId, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Debe indicar el motivo de la revocación.", nameof(reason));
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using (var update = connection.CreateCommand())
+        {
+            update.Transaction = transaction;
+            update.CommandText = """
+                UPDATE Licenses SET Status = $status
+                WHERE Id = $id AND Status = $active;
+                """;
+            update.Parameters.AddWithValue("$status", (int)LicenseStatus.Revoked);
+            update.Parameters.AddWithValue("$id", licenseId);
+            update.Parameters.AddWithValue("$active", (int)LicenseStatus.Active);
+            if (update.ExecuteNonQuery() == 0)
+                throw new InvalidOperationException("No se encontró una licencia activa para revocar.");
+        }
+
+        using (var audit = connection.CreateCommand())
+        {
+            audit.Transaction = transaction;
+            audit.CommandText = """
+                INSERT INTO AuditLog (EntityType, EntityId, Action, Details, CreatedUtc)
+                VALUES ('License', $id, 'Revoked', $reason, $created);
+                """;
+            audit.Parameters.AddWithValue("$id", licenseId);
+            audit.Parameters.AddWithValue("$reason", reason.Trim());
+            audit.Parameters.AddWithValue("$created", UtcNow());
+            audit.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
     public long AddDevice(long customerId, string hardwareFingerprint, string? displayName)
     {
         ValidateFingerprint(hardwareFingerprint);
