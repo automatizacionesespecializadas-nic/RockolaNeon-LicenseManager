@@ -10,9 +10,9 @@ public sealed class LicenseDatabase
     public LicenseDatabase()
     {
         var root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "RockolaNeon",
-            "LicenseManager");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RockolaNeonLicenseManager",
+            "Data");
 
         Directory.CreateDirectory(root);
         _databasePath = Path.Combine(root, "rockolaneon_licenses.db");
