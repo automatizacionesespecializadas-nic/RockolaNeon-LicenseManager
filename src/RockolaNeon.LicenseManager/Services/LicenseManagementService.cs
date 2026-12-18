@@ -42,7 +42,6 @@ public sealed class LicenseManagementService
         command.CommandText = """
             INSERT INTO Customers (CustomerCode, Name, Phone, Email, Notes, CreatedUtc)
             VALUES ($code, $name, $phone, $email, $notes, $created);
-            SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$code", $"CLI-{Guid.NewGuid():N}"[..12].ToUpperInvariant());
         command.Parameters.AddWithValue("$name", name.Trim());
@@ -50,7 +49,7 @@ public sealed class LicenseManagementService
         command.Parameters.AddWithValue("$email", DbValue(email));
         command.Parameters.AddWithValue("$notes", DbValue(notes));
         command.Parameters.AddWithValue("$created", UtcNow());
-        return (long)command.ExecuteScalar()!;
+        return ExecuteInsertAndGetId(connection, null, command);
     }
 
     public long AddDevice(long customerId, string hardwareFingerprint, string? displayName)
@@ -84,14 +83,13 @@ public sealed class LicenseManagementService
                 (CustomerId, DeviceCode, HardwareFingerprint, DisplayName, FirstSeenUtc, IsActive)
             VALUES
                 ($customer, $code, $fingerprint, $name, $created, 1);
-            SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$customer", customerId);
         command.Parameters.AddWithValue("$code", $"DVR-{nextId:000000}");
         command.Parameters.AddWithValue("$fingerprint", hardwareFingerprint.Trim().ToUpperInvariant());
         command.Parameters.AddWithValue("$name", DbValue(displayName));
         command.Parameters.AddWithValue("$created", UtcNow());
-        var id = (long)command.ExecuteScalar()!;
+        var id = ExecuteInsertAndGetId(connection, transaction, command);
         transaction.Commit();
         return id;
     }
@@ -112,14 +110,13 @@ public sealed class LicenseManagementService
             INSERT INTO ActivationRequests
                 (RequestUid, CustomerId, DeviceCode, HardwareFingerprint, RequestJson, ReceivedUtc, Status)
             VALUES ($uid, NULL, $device, $fingerprint, $json, $received, 'Pending');
-            SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$uid", requestUid);
         command.Parameters.AddWithValue("$device", deviceCode);
         command.Parameters.AddWithValue("$fingerprint", fingerprint);
         command.Parameters.AddWithValue("$json", requestJson);
         command.Parameters.AddWithValue("$received", received);
-        return (long)command.ExecuteScalar()!;
+        return ExecuteInsertAndGetId(connection, null, command);
     }
 
 
@@ -165,14 +162,13 @@ public sealed class LicenseManagementService
                     (CustomerId, DeviceCode, HardwareFingerprint, DisplayName, FirstSeenUtc, IsActive)
                 VALUES
                     ($customer, $code, $fingerprint, $name, $created, 1);
-                SELECT last_insert_rowid();
                 """;
             insert.Parameters.AddWithValue("$customer", customerId);
             insert.Parameters.AddWithValue("$code", $"DVR-{next:000000}");
             insert.Parameters.AddWithValue("$fingerprint", fingerprint.ToUpperInvariant());
             insert.Parameters.AddWithValue("$name", DbValue(displayName));
             insert.Parameters.AddWithValue("$created", UtcNow());
-            deviceId = (long)insert.ExecuteScalar()!;
+            deviceId = ExecuteInsertAndGetId(connection, transaction, insert);
         }
 
         using (var update = connection.CreateCommand())
@@ -288,7 +284,7 @@ public sealed class LicenseManagementService
         command.Parameters.AddWithValue("$method", DbValue(method));
         command.Parameters.AddWithValue("$reference", DbValue(reference));
         command.Parameters.AddWithValue("$notes", DbValue(notes));
-        return (long)command.ExecuteScalar()!;
+        return ExecuteInsertAndGetId(connection, null, command);
     }
 
     public long ReplaceDevice(long previousLicenseId, string newFingerprint,
@@ -316,7 +312,6 @@ public sealed class LicenseManagementService
                     (CustomerId, DeviceCode, HardwareFingerprint, DisplayName, FirstSeenUtc, IsActive)
                 VALUES
                     ($customer, $code, $fingerprint, $name, $created, 1);
-                SELECT last_insert_rowid();
                 """;
             var next = NextDeviceNumber(connection, transaction);
             insertDevice.Parameters.AddWithValue("$customer", previousLicense.CustomerId);
@@ -324,7 +319,7 @@ public sealed class LicenseManagementService
             insertDevice.Parameters.AddWithValue("$fingerprint", newFingerprint.Trim().ToUpperInvariant());
             insertDevice.Parameters.AddWithValue("$name", DbValue(newDeviceName));
             insertDevice.Parameters.AddWithValue("$created", UtcNow());
-            replacementDeviceId = (long)insertDevice.ExecuteScalar()!;
+            replacementDeviceId = ExecuteInsertAndGetId(connection, transaction, insertDevice);
         }
 
         var replacementDevice = ReadDevice(connection, transaction, replacementDeviceId);
@@ -402,7 +397,6 @@ public sealed class LicenseManagementService
             VALUES
                 ($uid, $customer, $device, $type, $start, $end, $status,
                  $payload, $signature, $created);
-            SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$uid", uid);
         command.Parameters.AddWithValue("$customer", customerId);
@@ -414,7 +408,7 @@ public sealed class LicenseManagementService
         command.Parameters.AddWithValue("$payload", signed.PayloadJson);
         command.Parameters.AddWithValue("$signature", signed.SignatureBase64);
         command.Parameters.AddWithValue("$created", UtcNow());
-        return (long)command.ExecuteScalar()!;
+        return ExecuteInsertAndGetId(connection, transaction, command);
     }
 
     private static Device ReadDevice(SqliteConnection connection, SqliteTransaction transaction, long id)
@@ -476,6 +470,19 @@ public sealed class LicenseManagementService
             ?? throw new InvalidOperationException("No se encontró el cliente asociado.");
     }
 
+
+
+    private static long ExecuteInsertAndGetId(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        SqliteCommand insertCommand)
+    {
+        insertCommand.ExecuteNonQuery();
+        using var idCommand = connection.CreateCommand();
+        idCommand.Transaction = transaction;
+        idCommand.CommandText = "SELECT last_insert_rowid();";
+        return Convert.ToInt64(idCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
 
     private static void ValidateFingerprint(string fingerprint)
     {
