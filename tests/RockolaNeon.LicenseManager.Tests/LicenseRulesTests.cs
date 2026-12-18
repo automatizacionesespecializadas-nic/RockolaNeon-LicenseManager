@@ -1,3 +1,4 @@
+using Xunit;
 using RockolaNeon.LicenseManager.Services;
 
 namespace RockolaNeon.LicenseManager.Tests;
