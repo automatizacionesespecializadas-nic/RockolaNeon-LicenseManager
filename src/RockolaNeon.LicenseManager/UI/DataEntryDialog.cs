@@ -1,6 +1,6 @@
 namespace RockolaNeon.LicenseManager.UI;
 
-public sealed record DataEntryField(string Key, string Label, string DefaultValue = "", bool Multiline = false);
+public sealed record DataEntryOption(string Value, string Text);\n\npublic sealed record DataEntryField(string Key, string Label, string DefaultValue = "", bool Multiline = false, IReadOnlyList<DataEntryOption>? Options = null);
 
 public sealed class DataEntryDialog : Form
 {
@@ -37,21 +37,41 @@ public sealed class DataEntryDialog : Form
             panel.Controls.Add(label);
             y += 24;
 
-            Control input = field.Multiline
-                ? new TextBox
-                {
-                    Multiline = true,
-                    ScrollBars = ScrollBars.Vertical,
-                    Height = 96,
-                    Width = 540,
-                    Text = field.DefaultValue
-                }
-                : new TextBox
+            Control input;
+            if (field.Options is { Count: > 0 } options)
+            {
+                var combo = new ComboBox
                 {
                     Height = 30,
                     Width = 540,
-                    Text = field.DefaultValue
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    DataSource = options.ToList(),
+                    DisplayMember = nameof(DataEntryOption.Text),
+                    ValueMember = nameof(DataEntryOption.Value)
                 };
+                if (!string.IsNullOrWhiteSpace(field.DefaultValue))
+                    combo.SelectedValue = field.DefaultValue;
+                if (combo.SelectedIndex < 0) combo.SelectedIndex = 0;
+                input = combo;
+            }
+            else
+            {
+                input = field.Multiline
+                    ? new TextBox
+                    {
+                        Multiline = true,
+                        ScrollBars = ScrollBars.Vertical,
+                        Height = 96,
+                        Width = 540,
+                        Text = field.DefaultValue
+                    }
+                    : new TextBox
+                    {
+                        Height = 30,
+                        Width = 540,
+                        Text = field.DefaultValue
+                    };
+            }
 
             input.Left = 4;
             input.Top = y;
@@ -99,7 +119,9 @@ public sealed class DataEntryDialog : Form
 
         return dialog._inputs.ToDictionary(
             pair => pair.Key,
-            pair => pair.Value.Text.Trim(),
+            pair => pair.Value is ComboBox combo
+                ? Convert.ToString(combo.SelectedValue, System.Globalization.CultureInfo.InvariantCulture) ?? ""
+                : pair.Value.Text.Trim(),
             StringComparer.OrdinalIgnoreCase);
     }
 }
