@@ -103,7 +103,7 @@ public sealed class LicenseManagerForm : Form
 
         AddTab(tabs, "Clientes", "Clientes", "Registro y edición de clientes. Seleccione un cliente y copie su código para usarlo en equipos, licencias y pagos.", AddCustomer, EditCustomer, CopyCustomerCode);
         AddTab(tabs, "Equipos", "Equipos", "Equipos vinculados a cada cliente. Puede desactivar equipos sin borrar su historial.", AddDevice, ToggleDeviceActive);
-        AddTab(tabs, "Solicitudes", "Solicitudes", "Importe aquí el JSON de solicitud exportado desde la aplicación cliente y asígnelo a un cliente.", ImportRequest, RegisterActivationRequest);
+        AddTab(tabs, "Solicitudes", "Solicitudes", "Importe el JSON, seleccione el cliente y el equipo se registrará automáticamente con código ROCKOLA.", ImportAndRegisterRequest);
         AddTab(tabs, "Licencias", "Licencias", "Emita, renueve o revoque licencias. La clave privada nunca se exporta.", IssueLicense, RenewLicense, RevokeLicense, ExportLicense, ExportPublicKey);
         AddTab(tabs, "Pagos", "Pagos", "Registro de mensualidades y otros pagos recibidos.", AddPayment);
         AddTab(tabs, "Reposiciones", "Reposiciones", "Reemplace un equipo dañado. La licencia anterior quedará marcada como reemplazada.", ReplaceDevice);
@@ -227,8 +227,7 @@ public sealed class LicenseManagerForm : Form
         nameof(CopyCustomerCode) => "Copiar código del cliente",
         nameof(AddDevice) => "+ Equipo",
         nameof(ToggleDeviceActive) => "Activar / desactivar",
-        nameof(ImportRequest) => "Importar solicitud",
-        nameof(RegisterActivationRequest) => "Registrar equipo solicitado",
+        nameof(ImportAndRegisterRequest) => "Importar y registrar equipo",
         nameof(IssueLicense) => "Emitir licencia",
         nameof(RenewLicense) => "Renovar renta",
         nameof(RevokeLicense) => "Revocar licencia",
@@ -334,29 +333,24 @@ public sealed class LicenseManagerForm : Form
         RefreshGrid("Equipos");
     }
 
-    private void ImportRequest(DataGridView _)
+    private void ImportAndRegisterRequest(DataGridView _)
     {
-        var values = DataEntryDialog.Show(this, "Importar solicitud de activación",
-            new DataEntryField("json", "Contenido JSON de la solicitud", "", true));
-        if (values is null) return;
-        _management.ImportActivationRequest(values["json"]);
-        RefreshGrid("Solicitudes");
-    }
-
-
-    private void RegisterActivationRequest(DataGridView _)
-    {
-        var values = DataEntryDialog.Show(this, "Registrar equipo desde solicitud",
-            new("requestId", "ID de la solicitud importada"),
+        var values = DataEntryDialog.Show(this, "Importar y registrar equipo",
+            new DataEntryField("json", "Contenido JSON de la solicitud RockolaNeon", "", true),
             CustomerField(),
             new("name", "Nombre / referencia del equipo"));
         if (values is null) return;
-        _management.RegisterActivationRequest(
-            ParseLong(values["requestId"], "ID de solicitud"),
+
+        var deviceId = _management.ImportAndRegisterActivationRequest(
+            values["json"],
             ParseLong(values["customerId"], "ID de cliente"),
             values["name"]);
+
         RefreshGrid("Solicitudes");
         RefreshGrid("Equipos");
+        MessageBox.Show(this,
+            $"Solicitud importada y equipo registrado correctamente.\nID interno: {deviceId}\nCódigo: ROCKOLA (asignado automáticamente).",
+            "Equipo registrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void IssueLicense(DataGridView _)
