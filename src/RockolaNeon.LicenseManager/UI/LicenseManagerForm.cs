@@ -240,7 +240,7 @@ public sealed class LicenseManagerForm : Form
     private void AddDevice(DataGridView _)
     {
         var values = DataEntryDialog.Show(this, "Registrar equipo",
-            new("customerId", "ID del cliente (ver pestaña Clientes)"),
+            CustomerField(),
             new("fingerprint", "Huella de hardware SHA-256"),
             new("name", "Nombre / referencia del equipo"));
         if (values is null) return;
@@ -290,7 +290,7 @@ public sealed class LicenseManagerForm : Form
     {
         var values = DataEntryDialog.Show(this, "Registrar equipo desde solicitud",
             new("requestId", "ID de la solicitud importada"),
-            new("customerId", "ID del cliente al que pertenece"),
+            CustomerField(),
             new("name", "Nombre / referencia del equipo"));
         if (values is null) return;
         _management.RegisterActivationRequest(
@@ -304,7 +304,7 @@ public sealed class LicenseManagerForm : Form
     private void IssueLicense(DataGridView _)
     {
         var values = DataEntryDialog.Show(this, "Emitir licencia",
-            new("customerId", "ID del cliente"),
+            CustomerField(),
             new("deviceId", "ID del equipo"),
             new("type", "Modalidad: RENTAL o PERMANENT", "RENTAL"),
             new("start", "Fecha de inicio (AAAA-MM-DD)", DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")),
@@ -432,6 +432,24 @@ public sealed class LicenseManagerForm : Form
     {
         if (_grids.TryGetValue(section, out var grid))
             grid.DataSource = _queries.GetTable(section);
+    }
+
+    private DataEntryField CustomerField()
+    {
+        var customers = _queries.GetTable("Clientes");
+        var options = customers.Rows
+            .Cast<System.Data.DataRow>()
+            .Select(row => new DataEntryOption(
+                Convert.ToString(row["Id"], CultureInfo.InvariantCulture) ?? "",
+                Convert.ToString(row["Cliente"], CultureInfo.CurrentCulture) ?? ""))
+            .Where(option => !string.IsNullOrWhiteSpace(option.Value))
+            .OrderBy(option => option.Text, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        if (options.Count == 0)
+            throw new InvalidOperationException("Primero registre al menos un cliente en la pestaña Clientes.");
+
+        return new DataEntryField("customerId", "Seleccione el cliente", options[0].Value, Options: options);
     }
 
     private static long? SelectedId(DataGridView grid)
