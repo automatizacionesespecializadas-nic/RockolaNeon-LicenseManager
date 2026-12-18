@@ -26,6 +26,50 @@ public sealed class LicenseDatabase
 
     public string DatabasePath => _databasePath;
 
+    public string ResetToEmptyWithBackup()
+    {
+        var backupDirectory = Path.Combine(Path.GetDirectoryName(_databasePath)!, "Backups");
+        Directory.CreateDirectory(backupDirectory);
+        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var backupPath = Path.Combine(backupDirectory, $"rockolaneon_licenses-before-reset-{timestamp}.db");
+
+        using (var source = new SqliteConnection(_connectionString))
+        using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = backupPath,
+            Mode = SqliteOpenMode.ReadWriteCreate
+        }.ToString()))
+        {
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
+        }
+
+        using (var connection = new SqliteConnection(_connectionString))
+        {
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                DELETE FROM Replacements;
+                DELETE FROM Payments;
+                DELETE FROM Licenses;
+                DELETE FROM ActivationRequests;
+                DELETE FROM Devices;
+                DELETE FROM Customers;
+                DELETE FROM AuditLog;
+                DELETE FROM sqlite_sequence
+                WHERE name IN ('Replacements', 'Payments', 'Licenses', 'ActivationRequests',
+                               'Devices', 'Customers', 'AuditLog');
+                """;
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+
+        return backupPath;
+    }
+
     public void Initialize()
     {
         using var connection = new SqliteConnection(_connectionString);
