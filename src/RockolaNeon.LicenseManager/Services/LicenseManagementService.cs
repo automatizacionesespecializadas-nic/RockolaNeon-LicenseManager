@@ -138,6 +138,20 @@ public sealed class LicenseManagementService
         }
 
         long nextId;
+        using (var duplicate = connection.CreateCommand())
+        {
+            duplicate.Transaction = transaction;
+            duplicate.CommandText = """
+                SELECT DeviceCode FROM Devices
+                WHERE UPPER(HardwareFingerprint) = $fingerprint
+                LIMIT 1;
+                """;
+            duplicate.Parameters.AddWithValue("$fingerprint", hardwareFingerprint.Trim().ToUpperInvariant());
+            var existingCode = duplicate.ExecuteScalar() as string;
+            if (!string.IsNullOrWhiteSpace(existingCode))
+                throw new InvalidOperationException($"Esta huella ya está registrada en el equipo {existingCode}.");
+        }
+
         using (var next = connection.CreateCommand())
         {
             next.Transaction = transaction;
@@ -170,7 +184,6 @@ public sealed class LicenseManagementService
         var requestUid = RequiredString(root, "requestUid");
         var fingerprint = RequiredString(root, "hardwareFingerprint");
         ValidateFingerprint(fingerprint);
-        var deviceCode = OptionalString(root, "deviceCode") ?? "PENDING";
         var received = UtcNow();
 
         using var connection = OpenConnection();
@@ -178,14 +191,95 @@ public sealed class LicenseManagementService
         command.CommandText = """
             INSERT INTO ActivationRequests
                 (RequestUid, CustomerId, DeviceCode, HardwareFingerprint, RequestJson, ReceivedUtc, Status)
-            VALUES ($uid, NULL, $device, $fingerprint, $json, $received, 'Pending');
+            VALUES ($uid, NULL, 'PENDING', $fingerprint, $json, $received, 'Pending');
             """;
         command.Parameters.AddWithValue("$uid", requestUid);
-        command.Parameters.AddWithValue("$device", deviceCode);
-        command.Parameters.AddWithValue("$fingerprint", fingerprint);
+        command.Parameters.AddWithValue("$fingerprint", fingerprint.Trim().ToUpperInvariant());
         command.Parameters.AddWithValue("$json", requestJson);
         command.Parameters.AddWithValue("$received", received);
         return ExecuteInsertAndGetId(connection, null, command);
+    }
+
+    public long ImportAndRegisterActivationRequest(
+        string requestJson, long customerId, string? displayName)
+    {
+        using var document = JsonDocument.Parse(requestJson);
+        var root = document.RootElement;
+        var requestUid = RequiredString(root, "requestUid");
+        var fingerprint = RequiredString(root, "hardwareFingerprint").Trim().ToUpperInvariant();
+        ValidateFingerprint(fingerprint);
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        using (var duplicateRequest = connection.CreateCommand())
+        {
+            duplicateRequest.Transaction = transaction;
+            duplicateRequest.CommandText = "SELECT COUNT(*) FROM ActivationRequests WHERE RequestUid = $uid;";
+            duplicateRequest.Parameters.AddWithValue("$uid", requestUid);
+            if (Convert.ToInt64(duplicateRequest.ExecuteScalar(), CultureInfo.InvariantCulture) > 0)
+                throw new InvalidOperationException("Esta solicitud ya fue importada. No la vuelva a importar.");
+        }
+
+        using (var duplicateDevice = connection.CreateCommand())
+        {
+            duplicateDevice.Transaction = transaction;
+            duplicateDevice.CommandText = """
+                SELECT DeviceCode FROM Devices
+                WHERE UPPER(HardwareFingerprint) = $fingerprint
+                LIMIT 1;
+                """;
+            duplicateDevice.Parameters.AddWithValue("$fingerprint", fingerprint);
+            var existingCode = duplicateDevice.ExecuteScalar() as string;
+            if (!string.IsNullOrWhiteSpace(existingCode))
+                throw new InvalidOperationException(
+                    $"Esta huella ya pertenece al equipo {existingCode}. No se creará otro equipo.");
+        }
+
+        using (var customer = connection.CreateCommand())
+        {
+            customer.Transaction = transaction;
+            customer.CommandText = "SELECT COUNT(*) FROM Customers WHERE Id = $id;";
+            customer.Parameters.AddWithValue("$id", customerId);
+            if (Convert.ToInt64(customer.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+                throw new InvalidOperationException("El cliente seleccionado no existe.");
+        }
+
+        var next = NextDeviceNumber(connection, transaction);
+        using (var request = connection.CreateCommand())
+        {
+            request.Transaction = transaction;
+            request.CommandText = """
+                INSERT INTO ActivationRequests
+                    (RequestUid, CustomerId, DeviceCode, HardwareFingerprint, RequestJson, ReceivedUtc, Status)
+                VALUES ($uid, $customer, $device, $fingerprint, $json, $received, 'Registered');
+                """;
+            request.Parameters.AddWithValue("$uid", requestUid);
+            request.Parameters.AddWithValue("$customer", customerId);
+            request.Parameters.AddWithValue("$device", $"ROCKOLA-{next:000000}");
+            request.Parameters.AddWithValue("$fingerprint", fingerprint);
+            request.Parameters.AddWithValue("$json", requestJson);
+            request.Parameters.AddWithValue("$received", UtcNow());
+            request.ExecuteNonQuery();
+        }
+
+        using var insertDevice = connection.CreateCommand();
+        insertDevice.Transaction = transaction;
+        insertDevice.CommandText = """
+            INSERT INTO Devices
+                (CustomerId, DeviceCode, HardwareFingerprint, DisplayName, FirstSeenUtc, IsActive)
+            VALUES
+                ($customer, $code, $fingerprint, $name, $created, 1);
+            """;
+        insertDevice.Parameters.AddWithValue("$customer", customerId);
+        insertDevice.Parameters.AddWithValue("$code", $"ROCKOLA-{next:000000}");
+        insertDevice.Parameters.AddWithValue("$fingerprint", fingerprint);
+        insertDevice.Parameters.AddWithValue("$name", DbValue(displayName));
+        insertDevice.Parameters.AddWithValue("$created", UtcNow());
+        var deviceId = ExecuteInsertAndGetId(connection, transaction, insertDevice);
+
+        transaction.Commit();
+        return deviceId;
     }
 
 
