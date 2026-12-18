@@ -446,9 +446,9 @@ public sealed class LicenseManagerForm : Form
         if (preview.Length > 100) preview = preview[..100];
 
         MessageBox.Show(this,
-            $"Diagnóstico de cuadrícula\\nPestaña: {grid.Parent?.Text ?? "(no disponible)"}\\n" +
-            $"Fila: {e.RowIndex}\\nColumna: {columnName}\\nTipo de celda: {cellType}\\n" +
-            $"Tipo del valor: {valueType}\\nValor: {preview}\\nError: {e.Exception?.Message}",
+            $"Diagnóstico de cuadrícula\nPestaña: {grid.Parent?.Text ?? "(no disponible)"}\n" +
+            $"Fila: {e.RowIndex}\nColumna: {columnName}\nTipo de celda: {cellType}\n" +
+            $"Tipo del valor: {valueType}\nValor: {preview}\nError: {e.Exception?.Message}",
             "Error de formato de datos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
