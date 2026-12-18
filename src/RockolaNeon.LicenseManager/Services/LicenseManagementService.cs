@@ -154,7 +154,7 @@ public sealed class LicenseManagementService
                 ($customer, $code, $fingerprint, $name, $created, 1);
             """;
         command.Parameters.AddWithValue("$customer", customerId);
-        command.Parameters.AddWithValue("$code", $"DVR-{nextId:000000}");
+        command.Parameters.AddWithValue("$code", $"ROCKOLA-{nextId:000000}");
         command.Parameters.AddWithValue("$fingerprint", hardwareFingerprint.Trim().ToUpperInvariant());
         command.Parameters.AddWithValue("$name", DbValue(displayName));
         command.Parameters.AddWithValue("$created", UtcNow());
@@ -233,7 +233,7 @@ public sealed class LicenseManagementService
                     ($customer, $code, $fingerprint, $name, $created, 1);
                 """;
             insert.Parameters.AddWithValue("$customer", customerId);
-            insert.Parameters.AddWithValue("$code", $"DVR-{next:000000}");
+            insert.Parameters.AddWithValue("$code", $"ROCKOLA-{next:000000}");
             insert.Parameters.AddWithValue("$fingerprint", fingerprint.ToUpperInvariant());
             insert.Parameters.AddWithValue("$name", DbValue(displayName));
             insert.Parameters.AddWithValue("$created", UtcNow());
@@ -249,7 +249,7 @@ public sealed class LicenseManagementService
                 WHERE Id = $id;
                 """;
             update.Parameters.AddWithValue("$customer", customerId);
-            update.Parameters.AddWithValue("$device", $"DVR-{next:000000}");
+            update.Parameters.AddWithValue("$device", $"ROCKOLA-{next:000000}");
             update.Parameters.AddWithValue("$id", requestId);
             update.ExecuteNonQuery();
         }
@@ -383,7 +383,7 @@ public sealed class LicenseManagementService
                 """;
             var next = NextDeviceNumber(connection, transaction);
             insertDevice.Parameters.AddWithValue("$customer", previousLicense.CustomerId);
-            insertDevice.Parameters.AddWithValue("$code", $"DVR-{next:000000}");
+            insertDevice.Parameters.AddWithValue("$code", $"ROCKOLA-{next:000000}");
             insertDevice.Parameters.AddWithValue("$fingerprint", newFingerprint.Trim().ToUpperInvariant());
             insertDevice.Parameters.AddWithValue("$name", DbValue(newDeviceName));
             insertDevice.Parameters.AddWithValue("$created", UtcNow());
