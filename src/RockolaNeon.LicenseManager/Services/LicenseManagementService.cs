@@ -457,7 +457,7 @@ public sealed class LicenseManagementService
         using var payloadDocument = JsonDocument.Parse(payloadJson);
         return JsonSerializer.Serialize(new
         {
-            payload = payloadDocument.RootElement,
+            payloadJson,
             signature
         }, new JsonSerializerOptions { WriteIndented = true });
     }
