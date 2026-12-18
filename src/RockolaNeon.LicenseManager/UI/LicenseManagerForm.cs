@@ -44,40 +44,55 @@ public sealed class LicenseManagerForm : Form
             Padding = new Padding(24, 14, 24, 10)
         };
 
+        var topLine = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            BackColor = Color.FromArgb(20, 20, 27)
+        };
+
         var title = new Label
         {
             Text = "ROCKONOLA NEON  |  LICENSE MANAGER",
-            Dock = DockStyle.Top,
-            Height = 32,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
             Font = new Font("Segoe UI Semibold", 16F, FontStyle.Bold),
             ForeColor = Color.FromArgb(0, 220, 190)
         };
 
+        var resetDatabase = new Button
+        {
+            Text = "VACIAR BASE DE DATOS",
+            Dock = DockStyle.Right,
+            Width = 220,
+            Height = 40,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(105, 25, 32),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+            Cursor = Cursors.Hand,
+            Margin = new Padding(8, 0, 0, 0),
+            Visible = true,
+            TabStop = true
+        };
+        resetDatabase.FlatAppearance.BorderColor = Color.FromArgb(220, 65, 75);
+        resetDatabase.FlatAppearance.BorderSize = 1;
+        resetDatabase.Click += (_, _) => Execute(ResetDatabase);
+
+        topLine.Controls.Add(title);
+        topLine.Controls.Add(resetDatabase);
+
         var subtitle = new Label
         {
             Text = "Administración local de clientes, equipos, licencias, rentas, pagos y reposiciones",
-            Dock = DockStyle.Top,
+            Dock = DockStyle.Bottom,
             Height = 24,
-            ForeColor = Color.Silver
+            ForeColor = Color.Silver,
+            TextAlign = ContentAlignment.MiddleLeft
         };
-        var resetDatabase = new Button
-        {
-            Text = "Vaciar base de datos",
-            Dock = DockStyle.Right,
-            Width = 190,
-            Height = 42,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(75, 28, 32),
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        resetDatabase.FlatAppearance.BorderColor = Color.FromArgb(150, 55, 62);
-        resetDatabase.Click += (_, _) => Execute(ResetDatabase);
 
-        header.Controls.Add(resetDatabase);
         header.Controls.Add(subtitle);
-        header.Controls.Add(title);
+        header.Controls.Add(topLine);
 
         var tabs = new TabControl
         {
