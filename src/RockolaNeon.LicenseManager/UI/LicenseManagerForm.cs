@@ -127,6 +127,8 @@ public sealed class LicenseManagerForm : Form
     {
         var first = MessageBox.Show(this,
             "Esta operación eliminará TODOS los clientes, equipos, solicitudes, licencias, pagos, reposiciones y registros de auditoría de License Manager.\n\n" +
+            $"BASE EXACTA QUE SE VACIARÁ:\n{_database.DatabasePath}\n\n" +
+            "La base musical de RockolaNeon está fuera de esta ruta y no debe modificarse.\n\n" +
             "Antes se creará una copia de seguridad. Las claves de firma se conservarán.\n\n¿Desea continuar?",
             "Confirmar vaciado de base de datos",
             MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
