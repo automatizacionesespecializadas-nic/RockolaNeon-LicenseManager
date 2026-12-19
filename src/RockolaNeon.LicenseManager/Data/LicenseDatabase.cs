@@ -4,6 +4,7 @@ namespace RockolaNeon.LicenseManager.Data;
 
 public sealed class LicenseDatabase
 {
+    private const string DatabaseFileName = "rockolaneon_licenses.db";
     private readonly string _databasePath;
     private readonly string _connectionString;
 
@@ -14,8 +15,10 @@ public sealed class LicenseDatabase
             "RockolaNeonLicenseManager",
             "Data");
 
+        root = Path.GetFullPath(root);
         Directory.CreateDirectory(root);
-        _databasePath = Path.Combine(root, "rockolaneon_licenses.db");
+        _databasePath = Path.GetFullPath(Path.Combine(root, DatabaseFileName));
+        ValidateDatabaseTarget();
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = _databasePath,
@@ -26,8 +29,31 @@ public sealed class LicenseDatabase
 
     public string DatabasePath => _databasePath;
 
+    // Destructive operations are restricted to the dedicated License Manager database.
+    // This guard prevents a changed path/configuration from ever targeting RockolaNeon's music DB.
+    private void ValidateDatabaseTarget()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var expectedRoot = Path.GetFullPath(Path.Combine(
+            localAppData, "RockolaNeonLicenseManager", "Data"));
+        var expectedPath = Path.GetFullPath(Path.Combine(expectedRoot, DatabaseFileName));
+        var actualPath = Path.GetFullPath(_databasePath);
+        var rockolaMusicDb = Path.GetFullPath(Path.Combine(
+            localAppData, "RockolaNeon", "rockolaneon.db"));
+
+        if (!string.Equals(actualPath, expectedPath, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(actualPath, rockolaMusicDb, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Path.GetFileName(actualPath), DatabaseFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Operación cancelada por seguridad: la ruta no corresponde a la base exclusiva de License Manager. " +
+                $"Ruta detectada: {actualPath}");
+        }
+    }
+
     public string ResetToEmptyWithBackup()
     {
+        ValidateDatabaseTarget();
         var backupDirectory = Path.Combine(Path.GetDirectoryName(_databasePath)!, "Backups");
         Directory.CreateDirectory(backupDirectory);
         var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
@@ -45,6 +71,7 @@ public sealed class LicenseDatabase
             source.BackupDatabase(destination);
         }
 
+        ValidateDatabaseTarget();
         using (var connection = new SqliteConnection(_connectionString))
         {
             connection.Open();
