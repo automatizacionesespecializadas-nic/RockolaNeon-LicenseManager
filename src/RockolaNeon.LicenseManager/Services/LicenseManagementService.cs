@@ -175,7 +175,7 @@ public sealed class LicenseManagementService
             """;
         command.Parameters.AddWithValue("$customer", customerId);
         command.Parameters.AddWithValue("$code", $"Rockonola-{nextId:000000}");
-        command.Parameters.AddWithValue("$fingerprint", hardwareFingerprint.Trim().ToUpperInvariant());
+        command.Parameters.AddWithValue("$fingerprint", NormalizeFingerprintForStorage(hardwareFingerprint));
         command.Parameters.AddWithValue("$name", DbValue(displayName));
         command.Parameters.AddWithValue("$created", UtcNow());
         var id = ExecuteInsertAndGetId(connection, transaction, command);
@@ -340,7 +340,7 @@ public sealed class LicenseManagementService
                 """;
             insert.Parameters.AddWithValue("$customer", customerId);
             insert.Parameters.AddWithValue("$code", $"Rockonola-{next:000000}");
-            insert.Parameters.AddWithValue("$fingerprint", fingerprint.ToUpperInvariant());
+            insert.Parameters.AddWithValue("$fingerprint", NormalizeFingerprintForStorage(fingerprint));
             insert.Parameters.AddWithValue("$name", DbValue(displayName));
             insert.Parameters.AddWithValue("$created", UtcNow());
             deviceId = ExecuteInsertAndGetId(connection, transaction, insert);
@@ -490,7 +490,7 @@ public sealed class LicenseManagementService
             var next = NextDeviceNumber(connection, transaction);
             insertDevice.Parameters.AddWithValue("$customer", previousLicense.CustomerId);
             insertDevice.Parameters.AddWithValue("$code", $"Rockonola-{next:000000}");
-            insertDevice.Parameters.AddWithValue("$fingerprint", newFingerprint.Trim().ToUpperInvariant());
+            insertDevice.Parameters.AddWithValue("$fingerprint", NormalizeFingerprintForStorage(newFingerprint));
             insertDevice.Parameters.AddWithValue("$name", DbValue(newDeviceName));
             insertDevice.Parameters.AddWithValue("$created", UtcNow());
             replacementDeviceId = ExecuteInsertAndGetId(connection, transaction, insertDevice);
@@ -700,6 +700,23 @@ public sealed class LicenseManagementService
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         });
+    }
+
+    private static string NormalizeFingerprintForStorage(string fingerprint)
+    {
+        var value = fingerprint.Trim();
+        if (value.StartsWith("{", StringComparison.Ordinal))
+        {
+            var parsed = JsonSerializer.Deserialize<HardwareFingerprintSet>(
+                value, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                ?? throw new InvalidDataException("Huella v2 vacía.");
+            ValidateFingerprintSet(parsed);
+            return JsonSerializer.Serialize(parsed, new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+        }
+        return value.ToUpperInvariant();
     }
 
     private static void ValidateFingerprint(string fingerprint)
