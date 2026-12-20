@@ -168,7 +168,7 @@ public sealed class LicenseManagementService
                 ($customer, $code, $fingerprint, $name, $created, 1);
             """;
         command.Parameters.AddWithValue("$customer", customerId);
-        command.Parameters.AddWithValue("$code", $"ROCKOLA-{nextId:000000}");
+        command.Parameters.AddWithValue("$code", $"Rockonola-{nextId:000000}");
         command.Parameters.AddWithValue("$fingerprint", hardwareFingerprint.Trim().ToUpperInvariant());
         command.Parameters.AddWithValue("$name", DbValue(displayName));
         command.Parameters.AddWithValue("$created", UtcNow());
@@ -182,8 +182,8 @@ public sealed class LicenseManagementService
         using var document = JsonDocument.Parse(requestJson);
         var root = document.RootElement;
         var requestUid = RequiredString(root, "requestUid");
-        var fingerprint = RequiredString(root, "hardwareFingerprint");
-        ValidateFingerprint(fingerprint);
+        var fingerprint = ReadFingerprint(root);
+        var computerName = RequiredString(root, "computerName");
         var received = UtcNow();
 
         using var connection = OpenConnection();
@@ -194,7 +194,7 @@ public sealed class LicenseManagementService
             VALUES ($uid, NULL, 'PENDING', $fingerprint, $json, $received, 'Pending');
             """;
         command.Parameters.AddWithValue("$uid", requestUid);
-        command.Parameters.AddWithValue("$fingerprint", fingerprint.Trim().ToUpperInvariant());
+        command.Parameters.AddWithValue("$fingerprint", fingerprint);
         command.Parameters.AddWithValue("$json", requestJson);
         command.Parameters.AddWithValue("$received", received);
         return ExecuteInsertAndGetId(connection, null, command);
@@ -206,8 +206,9 @@ public sealed class LicenseManagementService
         using var document = JsonDocument.Parse(requestJson);
         var root = document.RootElement;
         var requestUid = RequiredString(root, "requestUid");
-        var fingerprint = RequiredString(root, "hardwareFingerprint").Trim().ToUpperInvariant();
-        ValidateFingerprint(fingerprint);
+        var fingerprint = ReadFingerprint(root);
+        var computerName = RequiredString(root, "computerName");
+        var effectiveName = string.IsNullOrWhiteSpace(displayName) ? computerName : displayName.Trim();
 
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
@@ -221,20 +222,10 @@ public sealed class LicenseManagementService
                 throw new InvalidOperationException("Esta solicitud ya fue importada. No la vuelva a importar.");
         }
 
-        using (var duplicateDevice = connection.CreateCommand())
-        {
-            duplicateDevice.Transaction = transaction;
-            duplicateDevice.CommandText = """
-                SELECT DeviceCode FROM Devices
-                WHERE UPPER(HardwareFingerprint) = $fingerprint
-                LIMIT 1;
-                """;
-            duplicateDevice.Parameters.AddWithValue("$fingerprint", fingerprint);
-            var existingCode = duplicateDevice.ExecuteScalar() as string;
-            if (!string.IsNullOrWhiteSpace(existingCode))
-                throw new InvalidOperationException(
-                    $"Esta huella ya pertenece al equipo {existingCode}. No se creará otro equipo.");
-        }
+        var existingCode = FindMatchingDeviceCode(connection, transaction, fingerprint);
+        if (!string.IsNullOrWhiteSpace(existingCode))
+            throw new InvalidOperationException(
+                $"Esta huella ya coincide con el equipo {existingCode}. No se creará otro equipo.");
 
         using (var customer = connection.CreateCommand())
         {
@@ -256,7 +247,7 @@ public sealed class LicenseManagementService
                 """;
             request.Parameters.AddWithValue("$uid", requestUid);
             request.Parameters.AddWithValue("$customer", customerId);
-            request.Parameters.AddWithValue("$device", $"ROCKOLA-{next:000000}");
+            request.Parameters.AddWithValue("$device", $"Rockonola-{next:000000}");
             request.Parameters.AddWithValue("$fingerprint", fingerprint);
             request.Parameters.AddWithValue("$json", requestJson);
             request.Parameters.AddWithValue("$received", UtcNow());
@@ -272,9 +263,9 @@ public sealed class LicenseManagementService
                 ($customer, $code, $fingerprint, $name, $created, 1);
             """;
         insertDevice.Parameters.AddWithValue("$customer", customerId);
-        insertDevice.Parameters.AddWithValue("$code", $"ROCKOLA-{next:000000}");
+        insertDevice.Parameters.AddWithValue("$code", $"Rockonola-{next:000000}");
         insertDevice.Parameters.AddWithValue("$fingerprint", fingerprint);
-        insertDevice.Parameters.AddWithValue("$name", DbValue(displayName));
+        insertDevice.Parameters.AddWithValue("$name", DbValue(effectiveName));
         insertDevice.Parameters.AddWithValue("$created", UtcNow());
         var deviceId = ExecuteInsertAndGetId(connection, transaction, insertDevice);
 
@@ -584,8 +575,8 @@ public sealed class LicenseManagementService
 
         var uid = Guid.NewGuid().ToString("N");
         var payload = new LicensePayload(
-            1, uid, customerCode, device.DeviceCode, device.HardwareFingerprint,
-            type == LicenseType.Rental ? "RENTAL" : "PERMANENT",
+            2, uid, customerCode, device.DeviceCode, device.DisplayName ?? device.DeviceCode,
+            device.HardwareFingerprint, type == LicenseType.Rental ? "RENTAL" : "PERMANENT",
             startDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             endDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
@@ -687,14 +678,97 @@ public sealed class LicenseManagementService
         return Convert.ToInt64(idCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
+    private static string ReadFingerprint(JsonElement root)
+    {
+        if (!root.TryGetProperty("hardwareFingerprint", out var element)
+            || element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("La solicitud debe incluir hardwareFingerprint v2 como objeto.");
+
+        var fingerprint = JsonSerializer.Deserialize<HardwareFingerprintSet>(
+            element.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidDataException("La huella de hardware está vacía.");
+
+        ValidateFingerprintSet(fingerprint);
+        return JsonSerializer.Serialize(fingerprint, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        });
+    }
+
     private static void ValidateFingerprint(string fingerprint)
     {
         if (string.IsNullOrWhiteSpace(fingerprint))
             throw new ArgumentException("La huella de hardware es obligatoria.", nameof(fingerprint));
 
-        var normalized = fingerprint.Trim();
-        if (normalized.Length != 64 || !normalized.All(Uri.IsHexDigit))
-            throw new ArgumentException("La huella debe ser un SHA-256 hexadecimal de 64 caracteres.", nameof(fingerprint));
+        if (fingerprint.Trim().Length == 64 && fingerprint.Trim().All(Uri.IsHexDigit))
+            return; // Compatibilidad con registros manuales antiguos.
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<HardwareFingerprintSet>(
+                fingerprint, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (parsed is null) throw new InvalidDataException();
+            ValidateFingerprintSet(parsed);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        {
+            throw new ArgumentException("La huella debe ser un conjunto v2 válido de componentes SHA-256.", nameof(fingerprint), ex);
+        }
+    }
+
+    private static void ValidateFingerprintSet(HardwareFingerprintSet fingerprint)
+    {
+        string[] allowed = ["machineGuid", "systemUuid", "baseboardSerial", "biosSerial"];
+        if (fingerprint.Version != 2 || fingerprint.Components is null
+            || fingerprint.Components.Count < 3
+            || fingerprint.Components.Keys.Any(key => !allowed.Contains(key, StringComparer.Ordinal))
+            || fingerprint.Components.Values.Any(value =>
+                value.Length != 64 || !value.All(Uri.IsHexDigit)))
+            throw new InvalidDataException("Huella v2 inválida: se requieren al menos tres componentes SHA-256 reconocidos.");
+    }
+
+    private static string? FindMatchingDeviceCode(
+        SqliteConnection connection, SqliteTransaction transaction, string fingerprint)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT DeviceCode, HardwareFingerprint FROM Devices;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var stored = reader.GetString(1);
+            if (FingerprintsMatch(stored, fingerprint))
+                return reader.GetString(0);
+        }
+        return null;
+    }
+
+    private static bool FingerprintsMatch(string leftJson, string rightJson)
+    {
+        if (string.Equals(leftJson.Trim(), rightJson.Trim(), StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        try
+        {
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var left = JsonSerializer.Deserialize<HardwareFingerprintSet>(leftJson, options);
+            var right = JsonSerializer.Deserialize<HardwareFingerprintSet>(rightJson, options);
+            if (left is null || right is null || left.Version != 2 || right.Version != 2)
+                return false;
+
+            var leftRequired = left.Components.Count >= 4 ? 3 : 2;
+            var rightRequired = right.Components.Count >= 4 ? 3 : 2;
+            var required = Math.Min(leftRequired, rightRequired);
+            var matches = left.Components.Count(pair =>
+                right.Components.TryGetValue(pair.Key, out var value)
+                && string.Equals(pair.Value, value, StringComparison.OrdinalIgnoreCase));
+            return matches >= required;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static string RequiredString(JsonElement root, string name)
