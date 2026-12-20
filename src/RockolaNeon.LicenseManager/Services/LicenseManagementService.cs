@@ -312,20 +312,10 @@ public sealed class LicenseManagementService
                 throw new InvalidOperationException("El cliente seleccionado no existe.");
         }
 
-        using (var duplicate = connection.CreateCommand())
-        {
-            duplicate.Transaction = transaction;
-            duplicate.CommandText = """
-                SELECT DeviceCode FROM Devices
-                WHERE UPPER(HardwareFingerprint) = $fingerprint
-                LIMIT 1;
-                """;
-            duplicate.Parameters.AddWithValue("$fingerprint", fingerprint.Trim().ToUpperInvariant());
-            var existingCode = duplicate.ExecuteScalar() as string;
-            if (!string.IsNullOrWhiteSpace(existingCode))
-                throw new InvalidOperationException(
-                    $"Esta huella ya pertenece al equipo {existingCode}. No se creará otro equipo.");
-        }
+        var existingCode = FindMatchingDeviceCode(connection, transaction, fingerprint);
+        if (!string.IsNullOrWhiteSpace(existingCode))
+            throw new InvalidOperationException(
+                $"Esta huella ya coincide con el equipo {existingCode}. No se creará otro equipo.");
 
         var next = NextDeviceNumber(connection, transaction);
         long deviceId;
