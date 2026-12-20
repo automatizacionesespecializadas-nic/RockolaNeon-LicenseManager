@@ -141,13 +141,19 @@ public sealed class LicenseManagementService
         using (var duplicate = connection.CreateCommand())
         {
             duplicate.Transaction = transaction;
-            duplicate.CommandText = """
-                SELECT DeviceCode FROM Devices
-                WHERE UPPER(HardwareFingerprint) = $fingerprint
-                LIMIT 1;
-                """;
-            duplicate.Parameters.AddWithValue("$fingerprint", hardwareFingerprint.Trim().ToUpperInvariant());
-            var existingCode = duplicate.ExecuteScalar() as string;
+            duplicate.CommandText = "SELECT DeviceCode, HardwareFingerprint FROM Devices;";
+            string? existingCode = null;
+            using (var reader = duplicate.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    if (FingerprintsMatch(reader.GetString(1), hardwareFingerprint))
+                    {
+                        existingCode = reader.GetString(0);
+                        break;
+                    }
+                }
+            }
             if (!string.IsNullOrWhiteSpace(existingCode))
                 throw new InvalidOperationException($"Esta huella ya está registrada en el equipo {existingCode}.");
         }
@@ -183,7 +189,7 @@ public sealed class LicenseManagementService
         var root = document.RootElement;
         var requestUid = RequiredString(root, "requestUid");
         var fingerprint = ReadFingerprint(root);
-        var computerName = RequiredString(root, "computerName");
+        _ = RequiredString(root, "computerName");
         var received = UtcNow();
 
         using var connection = OpenConnection();
@@ -333,7 +339,7 @@ public sealed class LicenseManagementService
                     ($customer, $code, $fingerprint, $name, $created, 1);
                 """;
             insert.Parameters.AddWithValue("$customer", customerId);
-            insert.Parameters.AddWithValue("$code", $"ROCKOLA-{next:000000}");
+            insert.Parameters.AddWithValue("$code", $"Rockonola-{next:000000}");
             insert.Parameters.AddWithValue("$fingerprint", fingerprint.ToUpperInvariant());
             insert.Parameters.AddWithValue("$name", DbValue(displayName));
             insert.Parameters.AddWithValue("$created", UtcNow());
@@ -349,7 +355,7 @@ public sealed class LicenseManagementService
                 WHERE Id = $id;
                 """;
             update.Parameters.AddWithValue("$customer", customerId);
-            update.Parameters.AddWithValue("$device", $"ROCKOLA-{next:000000}");
+            update.Parameters.AddWithValue("$device", $"Rockonola-{next:000000}");
             update.Parameters.AddWithValue("$id", requestId);
             update.ExecuteNonQuery();
         }
@@ -483,7 +489,7 @@ public sealed class LicenseManagementService
                 """;
             var next = NextDeviceNumber(connection, transaction);
             insertDevice.Parameters.AddWithValue("$customer", previousLicense.CustomerId);
-            insertDevice.Parameters.AddWithValue("$code", $"ROCKOLA-{next:000000}");
+            insertDevice.Parameters.AddWithValue("$code", $"Rockonola-{next:000000}");
             insertDevice.Parameters.AddWithValue("$fingerprint", newFingerprint.Trim().ToUpperInvariant());
             insertDevice.Parameters.AddWithValue("$name", DbValue(newDeviceName));
             insertDevice.Parameters.AddWithValue("$created", UtcNow());
