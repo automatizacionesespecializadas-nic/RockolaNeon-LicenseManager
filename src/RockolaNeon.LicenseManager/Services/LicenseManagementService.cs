@@ -147,7 +147,7 @@ public sealed class LicenseManagementService
             {
                 while (reader.Read())
                 {
-                    if (FingerprintsMatch(reader.GetString(1), hardwareFingerprint))
+                    if (HardwareFingerprintMatcher.IsMatch(reader.GetString(1), hardwareFingerprint))
                     {
                         existingCode = reader.GetString(0);
                         break;
@@ -751,37 +751,10 @@ public sealed class LicenseManagementService
         while (reader.Read())
         {
             var stored = reader.GetString(1);
-            if (FingerprintsMatch(stored, fingerprint))
+            if (HardwareFingerprintMatcher.IsMatch(stored, fingerprint))
                 return reader.GetString(0);
         }
         return null;
-    }
-
-    private static bool FingerprintsMatch(string leftJson, string rightJson)
-    {
-        if (string.Equals(leftJson.Trim(), rightJson.Trim(), StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        try
-        {
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            var left = JsonSerializer.Deserialize<HardwareFingerprintSet>(leftJson, options);
-            var right = JsonSerializer.Deserialize<HardwareFingerprintSet>(rightJson, options);
-            if (left is null || right is null || left.Version != 2 || right.Version != 2)
-                return false;
-
-            var leftRequired = left.Components.Count >= 4 ? 3 : 2;
-            var rightRequired = right.Components.Count >= 4 ? 3 : 2;
-            var required = Math.Min(leftRequired, rightRequired);
-            var matches = left.Components.Count(pair =>
-                right.Components.TryGetValue(pair.Key, out var value)
-                && string.Equals(pair.Value, value, StringComparison.OrdinalIgnoreCase));
-            return matches >= required;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     private static string RequiredString(JsonElement root, string name)
