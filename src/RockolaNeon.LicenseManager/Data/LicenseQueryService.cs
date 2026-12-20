@@ -28,7 +28,7 @@ public sealed class LicenseQueryService
                 """,
             "Equipos" => """
                 SELECT d.Id, d.DeviceCode AS Equipo, c.CustomerCode AS Cliente,
-                       c.Name AS NombreCliente, d.DisplayName AS NombreEquipo,
+                       c.Name AS NombreCliente, d.DisplayName AS NombrePC,
                        d.HardwareFingerprint AS Huella, d.IsActive AS Activo,
                        d.FirstSeenUtc AS Registrado
                 FROM Devices d JOIN Customers c ON c.Id = d.CustomerId
@@ -36,6 +36,7 @@ public sealed class LicenseQueryService
                 """,
             "Solicitudes" => """
                 SELECT Id, RequestUid AS Solicitud, DeviceCode AS Equipo,
+                       json_extract(RequestJson, '$.computerName') AS NombrePC,
                        HardwareFingerprint AS Huella, ReceivedUtc AS Recibida,
                        Status AS Estado, RequestJson AS Contenido
                 FROM ActivationRequests ORDER BY Id DESC;
