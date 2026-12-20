@@ -189,7 +189,7 @@ public sealed class LicenseManagementService
         var root = document.RootElement;
         var requestUid = RequiredString(root, "requestUid");
         var fingerprint = ReadFingerprint(root);
-        _ = RequiredString(root, "computerName");
+        _ = ReadComputerName(root);
         var received = UtcNow();
 
         using var connection = OpenConnection();
@@ -213,7 +213,7 @@ public sealed class LicenseManagementService
         var root = document.RootElement;
         var requestUid = RequiredString(root, "requestUid");
         var fingerprint = ReadFingerprint(root);
-        var computerName = RequiredString(root, "computerName");
+        var computerName = ReadComputerName(root);
         var effectiveName = string.IsNullOrWhiteSpace(displayName) ? computerName : displayName.Trim();
 
         using var connection = OpenConnection();
@@ -672,6 +672,18 @@ public sealed class LicenseManagementService
         idCommand.Transaction = transaction;
         idCommand.CommandText = "SELECT last_insert_rowid();";
         return Convert.ToInt64(idCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private static string ReadComputerName(JsonElement root)
+    {
+        if (!root.TryGetProperty("version", out var version)
+            || version.ValueKind != JsonValueKind.Number || version.GetInt32() != 2)
+            throw new InvalidDataException("La solicitud de activación debe usar la versión 2.");
+
+        var computerName = RequiredString(root, "computerName");
+        if (!computerName.StartsWith("Rockonola-", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("El nombre de PC debe usar el prefijo Rockonola-.");
+        return computerName;
     }
 
     private static string ReadFingerprint(JsonElement root)
