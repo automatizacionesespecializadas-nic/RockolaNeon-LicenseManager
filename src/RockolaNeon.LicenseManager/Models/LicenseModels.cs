@@ -23,6 +23,10 @@ public sealed record Customer(
     string? Notes,
     DateTime CreatedUtc);
 
+public sealed record HardwareFingerprintSet(
+    int Version,
+    Dictionary<string, string> Components);
+
 public sealed record Device(
     long Id,
     long CustomerId,
@@ -50,6 +54,7 @@ public sealed record LicensePayload(
     string LicenseUid,
     string CustomerCode,
     string DeviceCode,
+    string ComputerName,
     string HardwareFingerprint,
     string Type,
     string StartDate,
