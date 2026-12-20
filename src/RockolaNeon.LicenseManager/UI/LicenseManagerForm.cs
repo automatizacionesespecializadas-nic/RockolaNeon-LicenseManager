@@ -300,7 +300,7 @@ public sealed class LicenseManagerForm : Form
     {
         var values = DataEntryDialog.Show(this, "Registrar equipo",
             CustomerField(),
-            new("fingerprint", "Huella de hardware SHA-256"),
+            new("fingerprint", "Huella de hardware v2 (JSON)"),
             new("name", "Nombre / referencia del equipo"));
         if (values is null) return;
         _management.AddDevice(ParseLong(values["customerId"], "ID del cliente"),
@@ -343,15 +343,30 @@ public sealed class LicenseManagerForm : Form
             new("name", "Nombre / referencia del equipo"));
         if (values is null) return;
 
+        string computerName;
+        try
+        {
+            using var request = System.Text.Json.JsonDocument.Parse(values["json"]);
+            computerName = request.RootElement.TryGetProperty("computerName", out var name)
+                ? name.GetString() ?? "" : "";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new InvalidDataException("El contenido no es un JSON de solicitud válido.");
+        }
+
+        var displayName = string.IsNullOrWhiteSpace(values["name"])
+            ? computerName : values["name"];
+
         var deviceId = _management.ImportAndRegisterActivationRequest(
             values["json"],
             ParseLong(values["customerId"], "ID de cliente"),
-            values["name"]);
+            displayName);
 
         RefreshGrid("Solicitudes");
         RefreshGrid("Equipos");
         MessageBox.Show(this,
-            $"Solicitud importada y equipo registrado correctamente.\nID interno: {deviceId}\nCódigo: ROCKOLA (asignado automáticamente).",
+            $"Solicitud importada y equipo registrado correctamente.\nID interno: {deviceId}\nCódigo Rockonola- asignado automáticamente.",
             "Equipo registrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
@@ -462,7 +477,7 @@ public sealed class LicenseManagerForm : Form
     {
         var values = DataEntryDialog.Show(this, "Reposición de equipo",
             new("licenseId", "ID de la licencia anterior (ver pestaña Licencias)"),
-            new("fingerprint", "Huella SHA-256 del nuevo equipo"),
+            new("fingerprint", "Huella v2 (JSON) del nuevo equipo"),
             new("name", "Nombre / referencia del nuevo equipo"),
             new("reason", "Motivo de la reposición", "Daño o falla del equipo", true),
             new("warranty", "¿Reposición de garantía? (SI / NO)", "NO"));
